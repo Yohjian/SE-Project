@@ -1,0 +1,7 @@
+global:
+  evaluation_interval: 5s
+
+otlp:
+  promote_resource_attributes:
+    - service.name
+    - deployment.environment.name
