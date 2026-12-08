@@ -3,9 +3,9 @@ using QuattroLingo.DTOs.Response;
 using QuattroLingo.Entities;
 using QuattroLingo.Exceptions;
 using QuattroLingo.Extensions;
+using QuattroLingo.Helpers;
 using QuattroLingo.Interfaces.Repositories;
 using QuattroLingo.Interfaces.Services;
-using QuattroLingo.Helpers;
 
 namespace QuattroLingo.Services
 {

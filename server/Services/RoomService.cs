@@ -5,11 +5,11 @@ using QuattroLingo.Entities;
 using QuattroLingo.Enums;
 using QuattroLingo.Exceptions;
 using QuattroLingo.Extensions;
+using QuattroLingo.Helpers;
 using QuattroLingo.Interfaces.Repositories;
 using QuattroLingo.Interfaces.Services;
-using QuattroLingo.Helpers;
-using RoomResponse = QuattroLingo.DTOs.Response.Room;
 using RoomEntity = QuattroLingo.Entities.Room;
+using RoomResponse = QuattroLingo.DTOs.Response.Room;
 
 namespace QuattroLingo.Services
 {
