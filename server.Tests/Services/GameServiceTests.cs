@@ -97,6 +97,7 @@ namespace QuattroLingo.Tests.Services
             public GameOptions Options { get; } = new();
             public GameService Service { get; }
             public string[] Players { get; }
+            public RoomEntity Room { get; }
             private Dictionary<string, string> Tokens { get; } = [];
 
             public string DbName { get; } = Guid.NewGuid().ToString();
@@ -129,7 +130,7 @@ namespace QuattroLingo.Tests.Services
                     CardId = card.Id;
                 }
 
-                var room = new RoomEntity
+                var room = Room = new RoomEntity
                 {
                     Id = 1,
                     QuizId = 1,
@@ -210,6 +211,19 @@ namespace QuattroLingo.Tests.Services
                 Time.Advance(Options.CountdownDelay);
                 await Notifier.WaitForAsync("QuestionStarted:0");
             }
+
+            public async Task PlayOneQuestionGameToTheEndAsync()
+            {
+                await StartAndOpenFirstQuestionAsync();
+                foreach (var name in Players) await Service.SubmitAnswerAsync($"c-{name}", 0, Correct(0));
+                await Notifier.WaitForAsync("ScoreUpdated");
+                Time.Advance(Options.ReviewDelay);
+                await Notifier.WaitForAsync("GameFinished");
+                Room.Status = RoomStatus.Finished;
+            }
+
+            public int TimesRemovedFromRoom(string connectionId) =>
+                Notifier.Events.Count(e => e == $"RemoveFromRoom:{connectionId}");
         }
 
 
@@ -674,6 +688,67 @@ namespace QuattroLingo.Tests.Services
 
             Assert.DoesNotContain("GameCancelled", h.Notifier.Events);
             await h.Rooms.DidNotReceive().RemoveParticipantAsync(Arg.Any<int>());
+        }
+
+        [Fact]
+        public async Task Restart_FinishedGame_ResetsTheRoomAndTakesConnectionsOutOfTheGroup()
+        {
+            var h = new Harness(["Anna"], 1);
+            await h.PlayOneQuestionGameToTheEndAsync();
+
+            await h.Service.RestartRoomAsync(Harness.Code, "host-1");
+
+            await h.Rooms.Received(1).ResetRoomAsync(1);
+            Assert.Equal(1, h.TimesRemovedFromRoom("c-host"));
+            Assert.Equal(1, h.TimesRemovedFromRoom("c-Anna"));
+        }
+
+        [Fact]
+        public async Task Restart_ByNonHost_ThrowsForbidden()
+        {
+            var h = new Harness(["Anna"], 1);
+            await h.PlayOneQuestionGameToTheEndAsync();
+
+            await Assert.ThrowsAsync<ForbiddenException>(
+                () => h.Service.RestartRoomAsync(Harness.Code, "someone-else"));
+        }
+
+        [Fact]
+        public async Task Restart_GameInProgress_ThrowsConflict()
+        {
+            var h = new Harness(["Anna"], 1);
+            await h.StartAndOpenFirstQuestionAsync();
+            h.Room.Status = RoomStatus.InProgress;
+
+            await Assert.ThrowsAsync<ConflictException>(
+                () => h.Service.RestartRoomAsync(Harness.Code, "host-1"));
+            await h.Rooms.DidNotReceive().ResetRoomAsync(Arg.Any<int>());
+        }
+
+        [Fact]
+        public async Task CancelRoom_TakesConnectionsOutOfTheGroup()
+        {
+            var h = new Harness(["Anna"], 1);
+            await h.JoinHost();
+            await h.JoinPlayer("Anna");
+
+            await h.Service.CancelRoomAsync(Harness.Code, "host-1");
+
+            Assert.Equal(1, h.TimesRemovedFromRoom("c-host"));
+            Assert.Equal(1, h.TimesRemovedFromRoom("c-Anna"));
+        }
+
+        [Fact]
+        public async Task Cleanup_DroppingAFinishedGame_TakesConnectionsOutOfTheGroup()
+        {
+            var h = new Harness(["Anna"], 1);
+            await h.PlayOneQuestionGameToTheEndAsync();
+
+            h.Time.Advance(h.Options.FinishedRetention + TimeSpan.FromSeconds(1));
+            await h.Service.CleanupAsync();
+
+            Assert.Equal(1, h.TimesRemovedFromRoom("c-host"));
+            Assert.Equal(1, h.TimesRemovedFromRoom("c-Anna"));
         }
     }
 }

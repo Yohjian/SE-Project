@@ -1,6 +1,7 @@
 using System.IdentityModel.Tokens.Jwt;
 using System.Net;
 using System.Net.Http.Headers;
+using System.Net.Http.Json;
 using System.Security.Claims;
 using System.Text;
 using System.Text.Json;
@@ -261,6 +262,48 @@ namespace QuattroLingo.Tests.Integration
             await late.StartAsync();
             await Assert.ThrowsAsync<HubException>(
                 () => late.InvokeAsync<JsonElement>("JoinRoom", JoinCode, seed.PlayerToken));
+        }
+
+        [Fact]
+        public async Task CancelledRoomRestarted_OldPlayerStillConnected_GetsNoEventsFromTheNewGame()
+        {
+            await using var factory = new FastGameFactory();
+            var seed = await SeedAsync(factory.Services);
+            await using var host = Connect(factory, HostJwt());
+            await using var oldPlayer = Connect(factory);
+
+            await host.StartAsync();
+            await oldPlayer.StartAsync();
+            await oldPlayer.InvokeAsync<JsonElement>("JoinRoom", JoinCode, seed.PlayerToken);
+            await host.InvokeAsync<JsonElement>("JoinRoom", JoinCode, (string?)null);
+
+            var cancelled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            oldPlayer.On("GameCancelled", () => cancelled.TrySetResult());
+            await CancelOverHttpAsync(factory, HostJwt());
+            await cancelled.Task.WaitAsync(TimeSpan.FromSeconds(10));
+
+            var leaked = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            oldPlayer.On<JsonElement>("PlayerJoined", _ => leaked.TrySetResult());
+
+            using var http = factory.CreateClient();
+            http.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", HostJwt());
+            var restart = await http.PostAsync($"/api/rooms/{JoinCode}/restart", content: null);
+            Assert.Equal(HttpStatusCode.NoContent, restart.StatusCode);
+
+            await host.InvokeAsync<JsonElement>("JoinRoom", JoinCode, (string?)null);
+
+            var join = await http.PostAsJsonAsync("/api/rooms/join", new { joinCode = JoinCode, displayName = "Bob" });
+            var bobToken = (await join.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("playerToken").GetString();
+
+            var hostSawBob = NextEvent(host, "PlayerJoined");
+            await using var bob = Connect(factory);
+            await bob.StartAsync();
+            await bob.InvokeAsync<JsonElement>("JoinRoom", JoinCode, bobToken);
+            await hostSawBob;
+
+            // The group send reached the host; give the old connection the same chance before checking it.
+            await Task.Delay(200);
+            Assert.False(leaked.Task.IsCompleted, "The old player received PlayerJoined from the restarted game.");
         }
 
         [Fact]

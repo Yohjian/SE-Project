@@ -427,7 +427,7 @@ namespace QuattroLingo.Services
             }
 
             await _notifier.GameCancelledAsync(game.JoinCode);
-            RemoveGame(game);
+            await RemoveGameAsync(game);
         }
         public async Task CancelRoomAsync(string joinCode, string hostUserId)
         {
@@ -497,17 +497,7 @@ namespace QuattroLingo.Services
                         }
 
                         await rooms.ResetRoomAsync(room.Id);
-
-                        foreach (var connection in _connections
-                            .Where(c => c.Value.JoinCode == game.JoinCode)
-                            .ToList())
-                        {
-                            await _notifier.RemoveFromRoomAsync(
-                                connection.Key,
-                                game.JoinCode);
-                        }
-
-                        RemoveGame(game);
+                        await RemoveGameAsync(game);
                     }
                 }
                 else
@@ -597,7 +587,7 @@ namespace QuattroLingo.Services
                 }
 
                 if (cancel) await CancelGameAsync(game);
-                else if (drop) RemoveGame(game);
+                else if (drop) await RemoveGameAsync(game);
             }
 
             // Waiting rooms nobody ever opened live only in the database.
@@ -755,13 +745,16 @@ namespace QuattroLingo.Services
             }
         }
 
-        private void RemoveGame(LiveGame game)
+        private async Task RemoveGameAsync(LiveGame game)
         {
             _games.TryRemove(game.JoinCode, out _);
 
             foreach (var connection in _connections.Where(c => c.Value.JoinCode == game.JoinCode).ToList())
             {
-                _connections.TryRemove(connection.Key, out _);
+                if (_connections.TryRemove(connection.Key, out _))
+                {
+                    await _notifier.RemoveFromRoomAsync(connection.Key, game.JoinCode);
+                }
             }
         }
 
