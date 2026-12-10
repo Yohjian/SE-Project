@@ -41,25 +41,6 @@ namespace QuattroLingo.Tests.Controllers
 
 
 
-        [Fact]
-        public async Task GetSet_OwnSet_ReturnsOkWithSetContents()
-        {
-            var contents = new SetContents(4, "My Set", [new CardResponse(1, "labas", "hello", [])]);
-            _sets.GetAsync(UserId, 4).Returns(contents);
-
-            var ok = Assert.IsType<OkObjectResult>(await _controller.GetSet(4));
-
-            Assert.Same(contents, ok.Value);
-        }
-
-        [Fact]
-        public async Task GetSet_ServiceThrowsNotFound_LetsExceptionBubbleToMiddleware()
-        {
-            _sets.GetAsync(UserId, 4).ThrowsAsync(new NotFoundException("Set not found."));
-
-            await Assert.ThrowsAsync<NotFoundException>(() => _controller.GetSet(4));
-        }
-
 
 
         [Fact]
@@ -154,9 +135,9 @@ namespace QuattroLingo.Tests.Controllers
         public async Task GetCards_OwnSet_ReturnsOkWithCards()
         {
             var cards = new List<CardResponse> { new(1, "labas", "hello", []), new(2, "ačiū", "thanks", []) };
-            _sets.GetCardsAsync(UserId, 4, null, true).Returns(cards);
+            _sets.GetCardsAsync(UserId, 4).Returns(cards);
 
-            var ok = Assert.IsType<OkObjectResult>(await _controller.GetCards(4, null, true));
+            var ok = Assert.IsType<OkObjectResult>(await _controller.GetCards(4));
 
             Assert.Same(cards, ok.Value);
         }
@@ -193,12 +174,11 @@ namespace QuattroLingo.Tests.Controllers
         public static TheoryData<string, Func<SetsController, Task<IActionResult>>> EveryAction => new()
         {
             { nameof(SetsController.GetAllSets), c => c.GetAllSets() },
-            { nameof(SetsController.GetSet), c => c.GetSet(4) },
             { nameof(SetsController.AddSet), c => c.AddSet(new CreateSet("New Set", 1)) },
             { nameof(SetsController.DeleteSet), c => c.DeleteSet(4) },
             { nameof(SetsController.DeleteCard), c => c.DeleteCard(4, 9) },
             { nameof(SetsController.AddCard), c => c.AddCard(4, new CreateCard("labas", "hello")) },
-            { nameof(SetsController.GetCards), c => c.GetCards(4, null, true) },
+            { nameof(SetsController.GetCards), c => c.GetCards(4) },
             { nameof(SetsController.DownloadSet), c => c.DownloadSet(4, FileType.Csv) }
         };
 
@@ -236,7 +216,7 @@ namespace QuattroLingo.Tests.Controllers
         {
             _sets.GetCardsAsync(UserId, 4).ThrowsAsync(new NotFoundException("Set not found."));
 
-            await Assert.ThrowsAsync<NotFoundException>(() => _controller.GetCards(4, null, true));
+            await Assert.ThrowsAsync<NotFoundException>(() => _controller.GetCards(4));
         }
 
         [Fact]
@@ -251,7 +231,6 @@ namespace QuattroLingo.Tests.Controllers
 
         [Theory]
         [InlineData(nameof(SetsController.GetAllSets), "GET", "api/sets")]
-        [InlineData(nameof(SetsController.GetSet), "GET", "api/sets/{setId}")]
         [InlineData(nameof(SetsController.AddSet), "POST", "api/sets")]
         [InlineData(nameof(SetsController.DeleteSet), "DELETE", "api/sets/{setId}")]
         [InlineData(nameof(SetsController.DeleteCard), "DELETE", "api/sets/{setId}/cards/{cardId}")]
@@ -265,7 +244,6 @@ namespace QuattroLingo.Tests.Controllers
 
         [Theory]
         [InlineData(nameof(SetsController.GetAllSets))]
-        [InlineData(nameof(SetsController.GetSet))]
         [InlineData(nameof(SetsController.AddSet))]
         [InlineData(nameof(SetsController.DeleteSet))]
         [InlineData(nameof(SetsController.DeleteCard))]
