@@ -41,6 +41,9 @@ namespace QuattroLingo.Tests.Services
             public Task<int> CountQuestionsAsync(int quizId) =>
                 Task.FromResult(Quizzes.FirstOrDefault(q => q.Id == quizId)?.Questions.Count ?? 0);
 
+            public Task<bool> OwnsAllCardsAsync(string userId, IEnumerable<int> cardIds) =>
+                Task.FromResult(true);
+
             private static void AssignId(object entity, int id) =>
                 entity.GetType()
                     .GetProperty("Id")!

@@ -339,5 +339,39 @@ namespace QuattroLingo.Tests.Repositories
 
             Assert.False(await _repository.HasActiveRoomAsync(1));
         }
+
+        private async Task<int> AddCardAsync(string ownerId)
+        {
+            var card = new VocabularyCard { Term = "labas", Definition = "hello" };
+            _db.Sets.Add(new VocabularySet { Name = "Set", UserId = ownerId, Cards = [card] });
+            await _db.SaveChangesAsync();
+            return card.Id;
+        }
+
+        [Fact]
+        public async Task OwnsAllCardsAsync_OwnCards_ReturnsTrue()
+        {
+            var first = await AddCardAsync("user-1");
+            var second = await AddCardAsync("user-1");
+
+            Assert.True(await _repository.OwnsAllCardsAsync("user-1", [first, second, first]));
+        }
+
+        [Fact]
+        public async Task OwnsAllCardsAsync_OneCardOwnedBySomeoneElse_ReturnsFalse()
+        {
+            var own = await AddCardAsync("user-1");
+            var foreign = await AddCardAsync("user-2");
+
+            Assert.False(await _repository.OwnsAllCardsAsync("user-1", [own, foreign]));
+        }
+
+        [Fact]
+        public async Task OwnsAllCardsAsync_NonexistentCard_ReturnsFalse()
+        {
+            var own = await AddCardAsync("user-1");
+
+            Assert.False(await _repository.OwnsAllCardsAsync("user-1", [own, 999999]));
+        }
     }
 }

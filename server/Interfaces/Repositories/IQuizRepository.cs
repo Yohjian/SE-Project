@@ -22,5 +22,6 @@ namespace QuattroLingo.Interfaces.Repositories
         Task<bool> HasActiveRoomAsync(int izId);
         Task<int> CountByOwnerAsync(string ownerId);
         Task<int> CountQuestionsAsync(int quizId);
+        Task<bool> OwnsAllCardsAsync(string userId, IEnumerable<int> cardIds);
     }
 }
