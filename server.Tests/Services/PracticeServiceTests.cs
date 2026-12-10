@@ -239,6 +239,26 @@ namespace QuattroLingo.Tests.Services
             Assert.Equal(101, result.CorrectAnswerOptionId);
         }
 
+        [Theory]
+        [InlineData(101, "times_correct")]
+        [InlineData(102, "times_wrong")]
+        public async Task CheckAnswer_QuestionLinkedToCard_RecordsTheAnswerOnTheCard(
+            int answerOptionId, string counter)
+        {
+            var card = new VocabularyCard { Term = "obuolys", Definition = "apple", SetId = 1 };
+            _context.Cards.Add(card);
+            (await _context.Questions.FindAsync(10))!.CardId = card.Id;
+            await _context.SaveChangesAsync();
+            _context.ChangeTracker.Clear();
+
+            await _service.CheckAnswerAsync(new PracticeAnswerRequest(1, 10, answerOptionId), TestUserId);
+
+            _context.ChangeTracker.Clear();
+            var meta = (await _context.Cards.FindAsync(card.Id))!.Meta;
+            Assert.Equal(1, meta.Get<int>("times_played"));
+            Assert.Equal(1, meta.Get<int>(counter));
+        }
+
         [Fact]
         public async Task CheckAnswer_AnswerFromAnotherQuestion_ThrowsValidation()
         {

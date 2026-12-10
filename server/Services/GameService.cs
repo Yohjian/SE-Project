@@ -275,17 +275,7 @@ namespace QuattroLingo.Services
             {
                 using var scope = _scopes.CreateScope();
                 var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-                var card = await db.Cards.FindAsync(cardId);
-                if (card is null) return;
-
-                var key = isCorrect ? "times_correct" : "times_wrong";
-                card.Meta.Set(key, card.Meta.GetOrDefault(key, 0) + 1);
-                card.Meta.Set("times_played", card.Meta.GetOrDefault("times_played", 0) + 1);
-                card.Meta.Set("last_played", at.UtcDateTime.ToString("yyyy-MM-dd"));
-
-                // Meta is changed in place, which EF change tracking cannot see.
-                db.Entry(card).Property(c => c.Meta).IsModified = true;
-                await db.SaveChangesAsync();
+                await CardStats.RecordAnswerAsync(db, cardId, isCorrect, at);
             }
             catch (Exception ex)
             {
