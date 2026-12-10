@@ -1,5 +1,7 @@
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
+using QuattroLingo.Data;
 using Microsoft.Extensions.Time.Testing;
 using NSubstitute;
 using QuattroLingo.DTOs.Response.Game;
@@ -97,10 +99,35 @@ namespace QuattroLingo.Tests.Services
             public string[] Players { get; }
             private Dictionary<string, string> Tokens { get; } = [];
 
+            public string DbName { get; } = Guid.NewGuid().ToString();
+
+            private DbContextOptions<AppDbContext> DbOptions =>
+                new DbContextOptionsBuilder<AppDbContext>().UseInMemoryDatabase(DbName).Options;
+
+            public Metadata ReadCardMeta()
+            {
+                using var db = new AppDbContext(DbOptions);
+                return db.Cards.AsNoTracking().Single(c => c.Id == CardId).Meta;
+            }
+
+            public int? CardId { get; }
+
             // Participant ids are 1, 2, ... in the order of `players`.
-            public Harness(string[] players, int questionCount)
+            public Harness(string[] players, int questionCount, bool withCard = false)
             {
                 Players = players;
+
+                if (withCard)
+                {
+                    using var db = new AppDbContext(DbOptions);
+                    var card = new VocabularyCard { Term = "hund", Definition = "dog", SetId = 1 };
+                    card.Meta.Set("times_played", 2);
+                    card.Meta.Set("times_correct", 1);
+                    card.Meta.Set("times_wrong", 1);
+                    db.Cards.Add(card);
+                    db.SaveChanges();
+                    CardId = card.Id;
+                }
 
                 var room = new RoomEntity
                 {
@@ -136,7 +163,8 @@ namespace QuattroLingo.Tests.Services
                         Text = $"Question {i}",
                         TimeLimitSeconds = 10,
                         Points = 100,
-                        OrderIndex = i
+                        OrderIndex = i,
+                        CardId = CardId
                     };
                     for (var k = 1; k <= 3; k++)
                     {
@@ -158,6 +186,7 @@ namespace QuattroLingo.Tests.Services
                 var services = new ServiceCollection();
                 services.AddSingleton(Rooms);
                 services.AddSingleton(quizzes);
+                services.AddDbContext<AppDbContext>(o => o.UseInMemoryDatabase(DbName));
 
                 Service = new GameService(
                     services.BuildServiceProvider().GetRequiredService<IServiceScopeFactory>(),
@@ -446,6 +475,53 @@ namespace QuattroLingo.Tests.Services
         {
             var h = new Harness(["Anna", "Bob"], 1);
             await h.StartAndOpenFirstQuestionAsync();
+            await h.Service.SubmitAnswerAsync("c-Anna", 0, Harness.Correct(0));
+
+            await Assert.ThrowsAsync<ConflictException>(
+                () => h.Service.SubmitAnswerAsync("c-Anna", 0, Harness.Wrong(0)));
+        }
+
+        [Fact]
+        public async Task SubmitAnswer_CorrectOnCardQuestion_SavesCardStats()
+        {
+            var h = new Harness(["Anna", "Bob"], 1, withCard: true);
+            await h.StartAndOpenFirstQuestionAsync();
+
+            await h.Service.SubmitAnswerAsync("c-Anna", 0, Harness.Correct(0));
+
+            var meta = h.ReadCardMeta();
+            Assert.Equal(3, meta.Get<int>("times_played"));
+            Assert.Equal(2, meta.Get<int>("times_correct"));
+            Assert.Equal(1, meta.Get<int>("times_wrong"));
+            Assert.Equal(h.Time.GetUtcNow().ToString("yyyy-MM-dd"), meta.Get<string>("last_played"));
+        }
+
+        [Fact]
+        public async Task SubmitAnswer_WrongOnCardQuestion_SavesCardStats()
+        {
+            var h = new Harness(["Anna", "Bob"], 1, withCard: true);
+            await h.StartAndOpenFirstQuestionAsync();
+
+            await h.Service.SubmitAnswerAsync("c-Anna", 0, Harness.Wrong(0));
+
+            var meta = h.ReadCardMeta();
+            Assert.Equal(3, meta.Get<int>("times_played"));
+            Assert.Equal(1, meta.Get<int>("times_correct"));
+            Assert.Equal(2, meta.Get<int>("times_wrong"));
+        }
+
+        [Fact]
+        public async Task SubmitAnswer_CardDeletedDuringGame_StillAcceptsTheAnswer()
+        {
+            var h = new Harness(["Anna", "Bob"], 1, withCard: true);
+            await h.StartAndOpenFirstQuestionAsync();
+            using (var db = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>()
+                .UseInMemoryDatabase(h.DbName).Options))
+            {
+                db.Cards.Remove(db.Cards.Single());
+                db.SaveChanges();
+            }
+
             await h.Service.SubmitAnswerAsync("c-Anna", 0, Harness.Correct(0));
 
             await Assert.ThrowsAsync<ConflictException>(

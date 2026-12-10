@@ -218,6 +218,10 @@ namespace QuattroLingo.Services
                 throw new ForbiddenException("The host does not play.");
             }
 
+            int? cardId;
+            bool isCorrect;
+            DateTimeOffset answeredAt;
+
             using (await game.LockAsync())
             {
                 if (!game.Players.ContainsKey(playerId))
@@ -251,30 +255,41 @@ namespace QuattroLingo.Services
                     ? Score.FromAnswerTime(now - game.QuestionStartedAt, question.TimeLimitSeconds, question.Points).Points
                     : 0;
 
-                if (question.CardId.HasValue)
-                {
-                    _ = Task.Run(async () =>
-                    {
-                        using var scope = _scopes.CreateScope();
-                        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-                        var card = await db.Cards.FindAsync(question.CardId.Value);
-                        if (card != null)
-                        {
-                            var isCorrect = option.Id == question.CorrectOptionId;
-                            if (isCorrect)
-                                card.Meta.Set("times_correct", card.Meta.GetOrDefault<int>("times_correct", 0) + 1);
-                            else
-                                card.Meta.Set("times_wrong", card.Meta.GetOrDefault<int>("times_wrong", 0) + 1);
-                            card.Meta.Set("times_played", card.Meta.GetOrDefault<int>("times_played", 0) + 1);
-                            card.Meta.Set("last_played", DateTime.UtcNow.ToString("yyyy-MM-dd"));
-                            await db.SaveChangesAsync();
-                        }
-                    });
-                }
-
                 game.Answers[playerId] = new LiveAnswer(option.Id, now, points);
                 TrySignalAllAnswered(game);
 
+                cardId = question.CardId;
+                isCorrect = option.Id == question.CorrectOptionId;
+                answeredAt = now;
+            }
+
+            if (cardId is { } id)
+            {
+                await RecordCardStatsAsync(id, isCorrect, answeredAt);
+            }
+        }
+
+        private async Task RecordCardStatsAsync(int cardId, bool isCorrect, DateTimeOffset at)
+        {
+            try
+            {
+                using var scope = _scopes.CreateScope();
+                var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+                var card = await db.Cards.FindAsync(cardId);
+                if (card is null) return;
+
+                var key = isCorrect ? "times_correct" : "times_wrong";
+                card.Meta.Set(key, card.Meta.GetOrDefault(key, 0) + 1);
+                card.Meta.Set("times_played", card.Meta.GetOrDefault("times_played", 0) + 1);
+                card.Meta.Set("last_played", at.UtcDateTime.ToString("yyyy-MM-dd"));
+
+                // Meta is changed in place, which EF change tracking cannot see.
+                db.Entry(card).Property(c => c.Meta).IsModified = true;
+                await db.SaveChangesAsync();
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Could not update the stats of card {CardId}.", cardId);
             }
         }
 
