@@ -119,20 +119,16 @@ namespace QuattroLingo.Services
                     ?? throw new NotFoundException(QuizNotFound);
             }
 
-            string baseTitle = sourceQuiz.Title;
-
-            string copyTitle = existingCopies.Count switch
+            string prefix = existingCopies.Count switch
             {
-                0 => $"Saved - {baseTitle}",
-                1 => $"Saved(1) - {baseTitle}",
-                2 => $"Saved(2) - {baseTitle}",
+                0 => "Saved - ",
+                1 => "Saved(1) - ",
+                2 => "Saved(2) - ",
                 _ => throw new ValidationException(
                     "You can save the same quiz only 3 times.")
             };
 
-            if (copyTitle.Length > 200)
-                throw new ValidationException(
-                    "The saved quiz title is too long.");
+            string copyTitle = prefix + Truncate(sourceQuiz.Title, Limits.QuizTitleMax - prefix.Length);
 
             var copy = new Quiz
             {
@@ -418,6 +414,15 @@ namespace QuattroLingo.Services
 
             if (question.AnswerOptions.Count(a => a.IsCorrect) != 1)
                 throw new ValidationException(OneCorrectAnswer);
+        }
+
+        private static string Truncate(string value, int maxLength)
+        {
+            if (value.Length <= maxLength)
+                return value;
+
+            var cut = char.IsHighSurrogate(value[maxLength - 1]) ? maxLength - 1 : maxLength;
+            return value[..cut];
         }
 
         private static Question ToQuestion(QuestionRequest request)
