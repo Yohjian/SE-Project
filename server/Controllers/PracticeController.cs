@@ -1,10 +1,8 @@
-using System.IdentityModel.Tokens.Jwt;
-using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using QuattroLingo.DTOs.Request;
 using QuattroLingo.Entities;
-using QuattroLingo.Exceptions;
+using QuattroLingo.Extensions;
 using QuattroLingo.Interfaces.Services;
 
 namespace QuattroLingo.Controllers
@@ -15,10 +13,6 @@ namespace QuattroLingo.Controllers
     public class PracticeController(IPracticeService practice)
         : ControllerBase
     {
-        private string UserId =>
-            User.FindFirstValue(JwtRegisteredClaimNames.Sub)
-            ?? throw new UnauthorizedException("User id is missing from the token.");
-
         [HttpGet("quizzes")]
         public async Task<IActionResult> GetQuizzes(
             [FromQuery] int? category,
@@ -26,7 +20,7 @@ namespace QuattroLingo.Controllers
             [FromQuery] QuizDifficulty? difficulty)
         {
             var result = await practice.GetQuizzesAsync(
-                UserId, category, language, difficulty);
+                User.GetUserId(), category, language, difficulty);
 
             return Ok(result);
         }
@@ -34,7 +28,7 @@ namespace QuattroLingo.Controllers
         [HttpGet("quizzes/{id}")]
         public async Task<IActionResult> GetQuiz(int id)
         {
-            var result = await practice.GetQuizAsync(id, UserId);
+            var result = await practice.GetQuizAsync(id, User.GetUserId());
 
             return Ok(result);
         }
@@ -43,7 +37,7 @@ namespace QuattroLingo.Controllers
         public async Task<IActionResult> CheckAnswer(
             [FromBody] PracticeAnswerRequest request)
         {
-            var result = await practice.CheckAnswerAsync(request, UserId);
+            var result = await practice.CheckAnswerAsync(request, User.GetUserId());
 
             return Ok(result);
         }

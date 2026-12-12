@@ -147,13 +147,32 @@ namespace QuattroLingo.Tests.Controllers
             Assert.Same(quiz, created.Value);
         }
 
-        [Fact]
-        public async Task Create_TokenWithoutUserId_ReturnsUnauthorizedAndCreatesNothing()
+        public static TheoryData<string, Func<QuizController, Task<IActionResult>>> EveryActionThatNeedsAUser => new()
+        {
+            { nameof(QuizController.GetMine), c => c.GetMine() },
+            { nameof(QuizController.Get), c => c.Get(7) },
+            { nameof(QuizController.CopyPublicQuiz), c => c.CopyPublicQuiz(7) },
+            { nameof(QuizController.Create), c => c.Create(MakeCreateRequest()) },
+            { nameof(QuizController.Update), c => c.Update(7, new UpdateQuizRequest("T", "D", [])) },
+            { nameof(QuizController.UpdateVisibility), c => c.UpdateVisibility(7, new UpdateQuizVisibilityRequest(true)) },
+            { nameof(QuizController.Delete), c => c.Delete(7) },
+            { nameof(QuizController.AddQuestion), c => c.AddQuestion(7, MakeQuestionRequest()) },
+            { nameof(QuizController.UpdateQuestion), c => c.UpdateQuestion(3, MakeQuestionRequest()) },
+            { nameof(QuizController.DeleteQuestion), c => c.DeleteQuestion(3) },
+            { nameof(QuizController.AddAnswerOption), c => c.AddAnswerOption(3, new AnswerOptionRequest("Hi", false)) },
+            { nameof(QuizController.UpdateAnswerOption), c => c.UpdateAnswerOption(4, new AnswerOptionRequest("Hi", false)) },
+            { nameof(QuizController.DeleteAnswerOption), c => c.DeleteAnswerOption(4) }
+        };
+
+        [Theory]
+        [MemberData(nameof(EveryActionThatNeedsAUser))]
+        public async Task AnyAction_TokenWithoutUserId_ThrowsUnauthorizedAndCallsNoService(
+            string action, Func<QuizController, Task<IActionResult>> call)
         {
             _controller.WithUser(userId: null);
 
-            Assert.IsType<UnauthorizedResult>(await _controller.Create(MakeCreateRequest()));
-            await _quizzes.DidNotReceiveWithAnyArgs().CreateAsync(default!, default!);
+            await Assert.ThrowsAsync<UnauthorizedException>(() => call(_controller));
+            Assert.False(_quizzes.ReceivedCalls().Any(), $"{action} called the service without a user id.");
         }
 
         [Fact]

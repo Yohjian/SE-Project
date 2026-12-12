@@ -1,10 +1,8 @@
-using System.IdentityModel.Tokens.Jwt;
-using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
 using QuattroLingo.DTOs.Request;
-using QuattroLingo.Exceptions;
+using QuattroLingo.Extensions;
 using QuattroLingo.Interfaces.Services;
 
 namespace QuattroLingo.Controllers
@@ -13,15 +11,11 @@ namespace QuattroLingo.Controllers
     [Route("api/rooms")]
     public class RoomController(IRoomService roomService, IGameService gameService) : ControllerBase
     {
-        private string UserId =>
-            User.FindFirstValue(JwtRegisteredClaimNames.Sub)
-            ?? throw new UnauthorizedException("User id is missing from the token.");
-
         [Authorize]
         [HttpPost]
         public async Task<IActionResult> CreateRoom(CreateRoom dto)
         {
-            var result = await roomService.CreateRoomAsync(dto, UserId);
+            var result = await roomService.CreateRoomAsync(dto, User.GetUserId());
 
             return CreatedAtAction(
                 nameof(GetByCode),
@@ -41,7 +35,7 @@ namespace QuattroLingo.Controllers
         [HttpGet("mine")]
         public async Task<IActionResult> GetMyRooms()
         {
-            var result = await roomService.GetMyRoomsAsync(UserId);
+            var result = await roomService.GetMyRoomsAsync(User.GetUserId());
 
             return Ok(result);
         }
@@ -58,7 +52,7 @@ namespace QuattroLingo.Controllers
         [HttpPost("{code}/cancel")]
         public async Task<IActionResult> CancelRoom(string code)
         {
-            await gameService.CancelRoomAsync(code, UserId);
+            await gameService.CancelRoomAsync(code, User.GetUserId());
             return NoContent();
         }
 
@@ -66,7 +60,7 @@ namespace QuattroLingo.Controllers
         [HttpPost("{code}/restart")]
         public async Task<IActionResult> RestartRoom(string code)
         {
-            await gameService.RestartRoomAsync(code, UserId);
+            await gameService.RestartRoomAsync(code, User.GetUserId());
             return NoContent();
         }
 
@@ -83,7 +77,7 @@ namespace QuattroLingo.Controllers
         [HttpDelete("{code}")]
         public async Task<IActionResult> DeleteRoom(string code)
         {
-            await roomService.DeleteRoomAsync(code, UserId);
+            await roomService.DeleteRoomAsync(code, User.GetUserId());
             return NoContent();
         }
 
@@ -94,7 +88,7 @@ namespace QuattroLingo.Controllers
             var result = await roomService.UpdateVisibilityAsync(
                 code,
                 dto.RoomVisibility,
-                UserId);
+                User.GetUserId());
 
             return Ok(result);
         }

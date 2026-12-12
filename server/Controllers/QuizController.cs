@@ -1,10 +1,9 @@
-using System.IdentityModel.Tokens.Jwt;
-using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using QuattroLingo.DTOs.Request;
 using QuattroLingo.Entities;
+using QuattroLingo.Extensions;
 using QuattroLingo.Interfaces.Services;
 
 namespace QuattroLingo.Controllers
@@ -17,7 +16,7 @@ namespace QuattroLingo.Controllers
         [HttpGet("mine")]
         public async Task<IActionResult> GetMine()
         {
-            var userId = User.FindFirstValue(JwtRegisteredClaimNames.Sub)!;
+            var userId = User.GetUserId();
 
             var result = await quizzes.GetMyQuizzesAsync(userId);
 
@@ -43,7 +42,7 @@ namespace QuattroLingo.Controllers
         [HttpGet("{id}")]
         public async Task<IActionResult> Get(int id)
         {
-            var userId = User.FindFirstValue(JwtRegisteredClaimNames.Sub)!;
+            var userId = User.GetUserId();
 
             var result = await quizzes.GetByIdAsync(userId, id);
 
@@ -53,7 +52,7 @@ namespace QuattroLingo.Controllers
         [HttpPost("{id}/copy")]
         public async Task<IActionResult> CopyPublicQuiz(int id)
         {
-            var userId = User.FindFirstValue(JwtRegisteredClaimNames.Sub)!;
+            var userId = User.GetUserId();
 
             var result = await quizzes.CopyPublicQuizAsync(userId, id);
 
@@ -66,10 +65,7 @@ namespace QuattroLingo.Controllers
         [HttpPost]
         public async Task<IActionResult> Create(CreateQuizRequest request)
         {
-            var userId = User.FindFirstValue(JwtRegisteredClaimNames.Sub)!;
-
-            if (string.IsNullOrEmpty(userId))
-                return Unauthorized();
+            var userId = User.GetUserId();
 
             var user = await userManager.FindByIdAsync(userId);
 
@@ -89,7 +85,7 @@ namespace QuattroLingo.Controllers
             int id,
             UpdateQuizRequest request)
         {
-            var userId = User.FindFirstValue(JwtRegisteredClaimNames.Sub)!;
+            var userId = User.GetUserId();
 
             var result = await quizzes.UpdateAsync(userId, id, request);
 
@@ -101,7 +97,7 @@ namespace QuattroLingo.Controllers
             int id,
             UpdateQuizVisibilityRequest request)
         {
-            var userId = User.FindFirstValue(JwtRegisteredClaimNames.Sub)!;
+            var userId = User.GetUserId();
 
             var result = await quizzes.UpdateVisibilityAsync(
                 userId,
@@ -115,7 +111,7 @@ namespace QuattroLingo.Controllers
         [HttpDelete("{id}")]
         public async Task<IActionResult> Delete(int id)
         {
-            var userId = User.FindFirstValue(JwtRegisteredClaimNames.Sub)!;
+            var userId = User.GetUserId();
 
             await quizzes.DeleteAsync(userId, id);
 
@@ -126,7 +122,7 @@ namespace QuattroLingo.Controllers
             int quizId,
             QuestionRequest request)
         {
-            var userId = User.FindFirstValue(JwtRegisteredClaimNames.Sub)!;
+            var userId = User.GetUserId();
 
             var result = await quizzes.AddQuestionAsync(
                 userId,
@@ -141,7 +137,7 @@ namespace QuattroLingo.Controllers
             int questionId,
             QuestionRequest request)
         {
-            var userId = User.FindFirstValue(JwtRegisteredClaimNames.Sub)!;
+            var userId = User.GetUserId();
 
             var result = await quizzes.UpdateQuestionAsync(
                 userId,
@@ -154,7 +150,7 @@ namespace QuattroLingo.Controllers
         [HttpDelete("questions/{questionId}")]
         public async Task<IActionResult> DeleteQuestion(int questionId)
         {
-            var userId = User.FindFirstValue(JwtRegisteredClaimNames.Sub)!;
+            var userId = User.GetUserId();
 
             await quizzes.DeleteQuestionAsync(userId, questionId);
 
@@ -166,7 +162,7 @@ namespace QuattroLingo.Controllers
             int questionId,
             AnswerOptionRequest request)
         {
-            var userId = User.FindFirstValue(JwtRegisteredClaimNames.Sub)!;
+            var userId = User.GetUserId();
 
             var result = await quizzes.AddAnswerOptionAsync(
                 userId,
@@ -181,7 +177,7 @@ namespace QuattroLingo.Controllers
             int answerOptionId,
             AnswerOptionRequest request)
         {
-            var userId = User.FindFirstValue(JwtRegisteredClaimNames.Sub)!;
+            var userId = User.GetUserId();
 
             var result = await quizzes.UpdateAnswerOptionAsync(
                 userId,
@@ -194,7 +190,7 @@ namespace QuattroLingo.Controllers
         [HttpDelete("answers/{answerOptionId}")]
         public async Task<IActionResult> DeleteAnswerOption(int answerOptionId)
         {
-            var userId = User.FindFirstValue(JwtRegisteredClaimNames.Sub)!;
+            var userId = User.GetUserId();
 
             await quizzes.DeleteAnswerOptionAsync(
                 userId,
