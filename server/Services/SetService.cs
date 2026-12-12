@@ -75,7 +75,10 @@ namespace QuattroLingo.Services
 
             if (metadata is not null)
                 foreach (var (key, value) in metadata)
+                {
+                    EnsureValidMetadata(key, value);
                     card.Meta.Set(key, value);
+                }
 
             var saved = await sets.AddCardAsync(card);
             return new CardResponse(saved.Id, saved.Term, saved.Definition, saved.Meta.ToSerializable());
@@ -94,8 +97,18 @@ namespace QuattroLingo.Services
             await EnsureOwnedAsync(userId, setId);
             var card = await sets.GetCardAsync(setId, cardId)
                 ?? throw new NotFoundException("Card not found.");
+            EnsureValidMetadata(key, value);
             card.Meta.Set(key, value);
             await sets.UpdateCardAsync(card);
+        }
+
+        private static void EnsureValidMetadata(string key, JsonElement value)
+        {
+            if (CardStats.CounterKeys.Contains(key)
+                && !(value.ValueKind == JsonValueKind.Number && value.TryGetInt32(out var count) && count >= 0))
+            {
+                throw new ValidationException($"{key} must be a whole number of 0 or more.");
+            }
         }
 
         public async Task<DownloadFile> DownloadSetAsync(string userId, int setId, FileType ft)

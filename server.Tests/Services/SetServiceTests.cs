@@ -339,5 +339,74 @@ namespace QuattroLingo.Tests.Services
 
             Assert.Equal(2, _repo.Cards.Count);
         }
+
+        private static JsonElement Json(string raw) => JsonDocument.Parse(raw).RootElement.Clone();
+
+        private async Task<(int SetId, int CardId)> CardAsync()
+        {
+            var set = await _service.CreateAsync("user-1", "Mine", 1);
+            var card = await _service.AddCardAsync("user-1", set.Id, "cat", "kat");
+            return (set.Id, card.Id);
+        }
+
+        [Fact]
+        public async Task AddCard_WithMetadata_StoresIt()
+        {
+            var set = await _service.CreateAsync("user-1", "Mine", 1);
+
+            await _service.AddCardAsync("user-1", set.Id, "cat", "kat",
+                new() { ["note"] = Json("\"tricky\""), ["times_played"] = Json("3") });
+
+            var meta = Assert.Single(_repo.Cards).Meta;
+            Assert.Equal("tricky", meta.Get<string>("note"));
+            Assert.Equal(3, meta.Get<int>("times_played"));
+        }
+
+        [Theory]
+        [InlineData("note", "\"abc\"")]
+        [InlineData("level", "2.5")]
+        [InlineData("difficult", "true")]
+        [InlineData("last_played", "\"yesterday\"")]
+        [InlineData("times_played", "0")]
+        [InlineData("times_correct", "12")]
+        [InlineData("times_wrong", "2147483647")]
+        public async Task SetCardMetadata_AllowedValue_IsStored(string key, string json)
+        {
+            var (setId, cardId) = await CardAsync();
+
+            await _service.SetCardMetadataAsync("user-1", setId, cardId, key, Json(json));
+
+            Assert.Equal(json, _repo.Cards.Single().Meta.Get<JsonElement>(key).GetRawText());
+        }
+
+        [Theory]
+        [InlineData("times_played", "\"abc\"")]
+        [InlineData("times_played", "2.5")]
+        [InlineData("times_correct", "-1")]
+        [InlineData("times_correct", "true")]
+        [InlineData("times_wrong", "null")]
+        [InlineData("times_wrong", "\"5\"")]
+        [InlineData("times_played", "2147483648")]
+        public async Task SetCardMetadata_CounterThatIsNotANonNegativeWholeNumber_ThrowsValidation(string key, string json)
+        {
+            var (setId, cardId) = await CardAsync();
+            await _service.SetCardMetadataAsync("user-1", setId, cardId, key, Json("4"));
+
+            await Assert.ThrowsAsync<ValidationException>(
+                () => _service.SetCardMetadataAsync("user-1", setId, cardId, key, Json(json)));
+
+            Assert.Equal(4, _repo.Cards.Single().Meta.Get<int>(key));
+        }
+
+        [Fact]
+        public async Task AddCard_WithInvalidCounter_ThrowsValidationAndSavesNothing()
+        {
+            var set = await _service.CreateAsync("user-1", "Mine", 1);
+
+            await Assert.ThrowsAsync<ValidationException>(() => _service.AddCardAsync("user-1", set.Id, "cat", "kat",
+                new() { ["note"] = Json("\"ok\""), ["times_wrong"] = Json("\"abc\"") }));
+
+            Assert.Empty(_repo.Cards);
+        }
     }
 }

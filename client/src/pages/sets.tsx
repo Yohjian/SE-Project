@@ -540,8 +540,8 @@ export default function Sets() {
                 setMetaValue("");
                 setEditingMetaCardId(null);
                 showNotification("Metadata saved.", "success");
-            } catch {
-                showNotification("Failed to save metadata.");
+            } catch (error) {
+                showNotification(errorMessage(error, "Failed to save metadata."));
             }
         },
         [selectedSetId, metaKey, metaValue, showNotification],
