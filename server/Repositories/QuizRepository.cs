@@ -1,8 +1,8 @@
 using Microsoft.EntityFrameworkCore;
 using QuattroLingo.Data;
 using QuattroLingo.Entities;
-using QuattroLingo.Interfaces.Repositories;
 using QuattroLingo.Enums;
+using QuattroLingo.Interfaces.Repositories;
 
 
 namespace QuattroLingo.Repositories
@@ -109,24 +109,34 @@ namespace QuattroLingo.Repositories
             await _context.SaveChangesAsync();
         }
 
-public async Task<List<Quiz>> GetPublicAsync()
-{
-    return await _context.Quizzes
-        .AsNoTracking()
-        .Where(q => q.IsPublic)
-        .Include(q => q.Owner)
-        .OrderBy(q => q.Title)
-        .ToListAsync();
-}
+        public async Task<List<Quiz>> GetPublicAsync()
+        {
+            return await _context.Quizzes
+                .AsNoTracking()
+                .Where(q => q.IsPublic)
+                .Include(q => q.Owner)
+                .OrderBy(q => q.Title)
+                .ToListAsync();
+        }
 
-public Task<bool> HasActiveRoomAsync(int quizId) =>
-    _context.Rooms.AnyAsync(r => r.QuizId == quizId
-        && (r.Status == RoomStatus.Waiting || r.Status == RoomStatus.InProgress));
+        public Task<bool> HasActiveRoomAsync(int quizId) =>
+            _context.Rooms.AnyAsync(r => r.QuizId == quizId
+                && (r.Status == RoomStatus.Waiting || r.Status == RoomStatus.InProgress));
 
         public Task<int> CountByOwnerAsync(string ownerId) =>
             _context.Quizzes.CountAsync(q => q.OwnerId == ownerId);
 
         public Task<int> CountQuestionsAsync(int quizId) =>
             _context.Questions.CountAsync(q => q.QuizId == quizId);
+
+        public async Task<bool> OwnsAllCardsAsync(string userId, IEnumerable<int> cardIds)
+        {
+            var ids = cardIds.Distinct().ToList();
+
+            var owned = await _context.Cards
+                .CountAsync(c => ids.Contains(c.Id) && c.Set.UserId == userId);
+
+            return owned == ids.Count;
+        }
     }
 }

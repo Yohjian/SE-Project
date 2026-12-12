@@ -2,11 +2,11 @@ using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using QuattroLingo.DTOs.Request;
 using QuattroLingo.DTOs.Response;
 using QuattroLingo.Enums;
 using QuattroLingo.Exceptions;
 using QuattroLingo.Interfaces.Services;
-using QuattroLingo.DTOs.Request;
 
 namespace QuattroLingo.Controllers
 {
@@ -22,10 +22,6 @@ namespace QuattroLingo.Controllers
         [HttpGet]
         public async Task<IActionResult> GetAllSets() =>
             Ok(await setService.GetAllAsync(UserId));
-
-        [HttpGet("{setId}")]
-        public async Task<IActionResult> GetSet(int setId) =>
-            Ok(await setService.GetAsync(UserId, setId));
 
         [HttpPost]
         public async Task<IActionResult> AddSet([FromBody] DTOs.Request.CreateSet request) =>
@@ -50,21 +46,14 @@ namespace QuattroLingo.Controllers
             Ok(await setService.AddCardAsync(UserId, setId, request.Term, request.Definition, request.Metadata));
 
         [HttpGet("{setId}/cards")]
-        public async Task<IActionResult> GetCards(int setId, [FromQuery] string? sortBy, [FromQuery] bool sortAsc = true) =>
-            Ok(await setService.GetCardsAsync(UserId, setId, sortBy, sortAsc));
+        public async Task<IActionResult> GetCards(int setId) =>
+            Ok(await setService.GetCardsAsync(UserId, setId));
 
         [HttpGet("{setId}/download/{fileType}")]
         public async Task<IActionResult> DownloadSet(int setId, FileType fileType)
         {
             DownloadFile download = await setService.DownloadSetAsync(UserId, setId, fileType);
             return File(download.Content, download.ContentType, download.FileName);
-        }
-
-        [HttpPatch("{setId}/metadata")]
-        public async Task<IActionResult> SetSetMetadata(int setId, [FromBody] MetadataEntryRequest request)
-        {
-            await setService.SetSetMetadataAsync(UserId, setId, request.Key, request.Value);
-            return NoContent();
         }
 
         [HttpPatch("{setId}/cards/{cardId}/metadata")]

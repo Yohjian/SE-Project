@@ -1,4 +1,4 @@
-﻿using Microsoft.EntityFrameworkCore.Migrations;
+using Microsoft.EntityFrameworkCore.Migrations;
 using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 
 #nullable disable
@@ -45,7 +45,7 @@ namespace QuattroLingo.Migrations
             migrationBuilder.CreateIndex(
                 name: "IX_SetFolders_UserId_Name",
                 table: "SetFolders",
-                columns: new[] { "UserId", "Name" },
+                columns: ["UserId", "Name"],
                 unique: true);
 
             migrationBuilder.AddForeignKey(

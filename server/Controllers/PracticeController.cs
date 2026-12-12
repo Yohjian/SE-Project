@@ -1,11 +1,11 @@
+using System.IdentityModel.Tokens.Jwt;
+using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using QuattroLingo.DTOs.Request;
 using QuattroLingo.Entities;
-using QuattroLingo.Interfaces.Services;
-using System.Security.Claims;
-using System.IdentityModel.Tokens.Jwt;
 using QuattroLingo.Exceptions;
+using QuattroLingo.Interfaces.Services;
 
 namespace QuattroLingo.Controllers
 {

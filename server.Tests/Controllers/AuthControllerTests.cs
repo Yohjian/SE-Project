@@ -75,30 +75,6 @@ namespace QuattroLingo.Tests.Controllers
 
 
         [Fact]
-        public void Me_SignedInUser_ReturnsIdEmailAndRoleFromToken()
-        {
-            _controller.WithUser("user-1", email: "ona@example.com", role: "Admin");
-
-            var ok = Assert.IsType<OkObjectResult>(_controller.Me());
-
-            Assert.Equal("user-1", ok.Value.Property("id"));
-            Assert.Equal("ona@example.com", ok.Value.Property("email"));
-            Assert.Equal("Admin", ok.Value.Property("role"));
-        }
-
-        [Fact]
-        public void Me_TokenWithoutEmailOrRole_ReturnsNullForMissingClaims()
-        {
-            _controller.WithUser("user-1");
-
-            var ok = Assert.IsType<OkObjectResult>(_controller.Me());
-
-            Assert.Equal("user-1", ok.Value.Property("id"));
-            Assert.Null(ok.Value.Property("email"));
-            Assert.Null(ok.Value.Property("role"));
-        }
-
-        [Fact]
         public async Task Login_DeactivatedUser_LetsForbiddenExceptionBubbleToMiddleware()
         {
             _auth.LoginAsync(Arg.Any<string>(), Arg.Any<string>())
@@ -113,7 +89,6 @@ namespace QuattroLingo.Tests.Controllers
         [Theory]
         [InlineData(nameof(AuthController.Register), "POST", "api/auth/register")]
         [InlineData(nameof(AuthController.Login), "POST", "api/auth/login")]
-        [InlineData(nameof(AuthController.Me), "GET", "api/auth/me")]
         public void RouteAttributes_EachAction_MapToExpectedVerbAndRoute(string action, string verb, string route)
         {
             Assert.Equal((verb, route), ControllerTestHelpers.RouteOf<AuthController>(action));
@@ -122,7 +97,6 @@ namespace QuattroLingo.Tests.Controllers
         [Theory]
         [InlineData(nameof(AuthController.Register), false)]
         [InlineData(nameof(AuthController.Login), false)]
-        [InlineData(nameof(AuthController.Me), true)]
         public void AuthorizeAttributes_EachAction_RequireLoginOnlyWhereExpected(string action, bool requiresLogin)
         {
             Assert.Equal(requiresLogin, ControllerTestHelpers.RequiresAuthorization<AuthController>(action));

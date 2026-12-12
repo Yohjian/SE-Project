@@ -6,7 +6,6 @@ using Microsoft.AspNetCore.RateLimiting;
 using QuattroLingo.DTOs.Request;
 using QuattroLingo.Exceptions;
 using QuattroLingo.Interfaces.Services;
-using QuattroLingo.Enums;
 
 namespace QuattroLingo.Controllers
 {
@@ -70,7 +69,7 @@ namespace QuattroLingo.Controllers
             await gameService.RestartRoomAsync(code, UserId);
             return NoContent();
         }
-        
+
         [EnableRateLimiting("room-lookup")]
         [HttpPost("join")]
         public async Task<IActionResult> JoinRoom(JoinRoom dto)

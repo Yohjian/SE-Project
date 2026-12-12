@@ -71,9 +71,6 @@ namespace QuattroLingo.Tests.Services
             public Task<VocabularyCard?> GetCardAsync(int setId, int cardId) =>
                 Task.FromResult(Cards.FirstOrDefault(c => c.SetId == setId && c.Id == cardId));
 
-            public Task UpdateSetAsync(VocabularySet set) =>
-                Task.CompletedTask;
-
             public Task UpdateCardAsync(VocabularyCard card) =>
                 Task.CompletedTask;
 
@@ -119,30 +116,21 @@ namespace QuattroLingo.Tests.Services
         }
 
         [Fact]
-        public async Task Get_OwnSet_ReturnsItsCards()
+        public async Task GetCards_OwnSet_ReturnsItsCards()
         {
             var set = await _service.CreateAsync("user-1", "Mine", 1);
             await _service.AddCardAsync("user-1", set.Id, "cat", "kat");
 
-            var contents = await _service.GetAsync("user-1", set.Id);
+            var cards = await _service.GetCardsAsync("user-1", set.Id);
 
-            Assert.Equal("Mine", contents.Name);
-            var card = Assert.Single(contents.Cards);
+            var card = Assert.Single(cards);
             Assert.Equal("cat", card.Term);
         }
 
         [Fact]
-        public async Task Get_SetOwnedBySomeoneElse_ThrowsNotFound()
+        public async Task GetCards_MissingSet_ThrowsNotFound()
         {
-            var set = await _service.CreateAsync("user-1", "Mine", 1);
-
-            await Assert.ThrowsAsync<NotFoundException>(() => _service.GetAsync("user-2", set.Id));
-        }
-
-        [Fact]
-        public async Task Get_MissingSet_ThrowsNotFound()
-        {
-            await Assert.ThrowsAsync<NotFoundException>(() => _service.GetAsync("user-1", 999));
+            await Assert.ThrowsAsync<NotFoundException>(() => _service.GetCardsAsync("user-1", 999));
         }
 
         [Fact]

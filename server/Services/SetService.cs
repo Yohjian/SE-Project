@@ -8,7 +8,6 @@ using QuattroLingo.Exceptions;
 using QuattroLingo.Helpers;
 using QuattroLingo.Interfaces.Repositories;
 using QuattroLingo.Interfaces.Services;
-using QuattroLingo.Models;
 
 namespace QuattroLingo.Services
 {
@@ -22,17 +21,6 @@ namespace QuattroLingo.Services
             return items
                 .Select(i => new SetSummary(i.Id, i.Name, i.CardCount, i.CreatedAt, i.FolderId))
                 .ToList();
-        }
-
-        public async Task<SetContents> GetAsync(string userId, int setId)
-        {
-            var set = await sets.GetOwnedWithCardsAsync(userId, setId)
-                ?? throw new NotFoundException(SetNotFound);
-
-            return new SetContents(
-                set.Id,
-                set.Name,
-                set.Cards.Select(c => new CardResponse(c.Id, c.Term, c.Definition, c.Meta.ToSerializable())).ToList());
         }
 
         public async Task<SetSummary> CreateAsync(
@@ -93,26 +81,12 @@ namespace QuattroLingo.Services
             return new CardResponse(saved.Id, saved.Term, saved.Definition, saved.Meta.ToSerializable());
         }
 
-        public async Task<List<CardResponse>> GetCardsAsync(string userId, int setId, string? sortBy = null, bool sortAsc = true)
+        public async Task<List<CardResponse>> GetCardsAsync(string userId, int setId)
         {
             await EnsureOwnedAsync(userId, setId);
             var cards = await sets.GetCardsAsync(setId);
 
-            IEnumerable<VocabularyCard> ordered = sortBy is null
-                ? cards
-                : sortAsc
-                    ? cards.OrderBy(c => GetSortValue(c.Meta, sortBy))
-                    : cards.OrderByDescending(c => GetSortValue(c.Meta, sortBy));
-
-            return ordered.Select(c => new CardResponse(c.Id, c.Term, c.Definition, c.Meta.ToSerializable())).ToList();
-        }
-
-        public async Task SetSetMetadataAsync(string userId, int setId, string key, JsonElement value)
-        {
-            var set = await sets.GetOwnedWithCardsAsync(userId, setId)
-                ?? throw new NotFoundException(SetNotFound);
-            set.Meta.Set(key, value);
-            await sets.UpdateSetAsync(set);
+            return cards.Select(c => new CardResponse(c.Id, c.Term, c.Definition, c.Meta.ToSerializable())).ToList();
         }
 
         public async Task SetCardMetadataAsync(string userId, int setId, int cardId, string key, JsonElement value)
@@ -122,21 +96,6 @@ namespace QuattroLingo.Services
                 ?? throw new NotFoundException("Card not found.");
             card.Meta.Set(key, value);
             await sets.UpdateCardAsync(card);
-        }
-
-        private static IComparable GetSortValue(Metadata metadata, string key)
-        {
-            if (!metadata.ContainsKey(key)) return 0;
-            return metadata[key] switch
-            {
-                MetadataEntry<int> e => (IComparable)e.Value,
-                MetadataEntry<double> e => e.Value,
-                MetadataEntry<string> e => e.Value,
-                MetadataEntry<JsonElement> e => e.Value.ValueKind == JsonValueKind.Number
-                    ? e.Value.GetDouble()
-                    : e.Value.GetString() ?? "",
-                _ => 0
-            };
         }
 
         public async Task<DownloadFile> DownloadSetAsync(string userId, int setId, FileType ft)

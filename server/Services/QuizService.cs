@@ -3,9 +3,9 @@ using QuattroLingo.DTOs.Response;
 using QuattroLingo.Entities;
 using QuattroLingo.Exceptions;
 using QuattroLingo.Extensions;
+using QuattroLingo.Helpers;
 using QuattroLingo.Interfaces.Repositories;
 using QuattroLingo.Interfaces.Services;
-using QuattroLingo.Helpers;
 
 namespace QuattroLingo.Services
 {
@@ -25,6 +25,7 @@ namespace QuattroLingo.Services
         private static readonly string QuestionTimeRange = $"Question time limit must be between {Limits.TimeLimitMinSeconds} and {Limits.TimeLimitMaxSeconds} seconds.";
         private static readonly string QuestionPointsRange = $"Question points must be between {Limits.PointsMin} and {Limits.PointsMax}.";
         private const string QuizInUse = "This quiz is used by an active room. Edit it after the game has finished.";
+        private const string CardNotFound = "Linked card not found.";
 
         public async Task<List<QuizSummary>> GetMyQuizzesAsync(string userId)
         {
@@ -57,6 +58,7 @@ namespace QuattroLingo.Services
         public async Task<QuizEditorResponse> CreateAsync(string userId, CreateQuizRequest request)
         {
             ValidateQuiz(request.Title, request.Description, request.Questions);
+            await EnsureCardsOwnedAsync(userId, request.Questions.Select(q => q.CardId));
 
             if (await quizzes.CountByOwnerAsync(userId) >= Limits.QuizzesPerUser)
                 throw new ValidationException($"You can have at most {Limits.QuizzesPerUser} quizzes.");
@@ -117,20 +119,16 @@ namespace QuattroLingo.Services
                     ?? throw new NotFoundException(QuizNotFound);
             }
 
-            string baseTitle = sourceQuiz.Title;
-
-            string copyTitle = existingCopies.Count switch
+            string prefix = existingCopies.Count switch
             {
-                0 => $"Saved - {baseTitle}",
-                1 => $"Saved(1) - {baseTitle}",
-                2 => $"Saved(2) - {baseTitle}",
+                0 => "Saved - ",
+                1 => "Saved(1) - ",
+                2 => "Saved(2) - ",
                 _ => throw new ValidationException(
                     "You can save the same quiz only 3 times.")
             };
 
-            if (copyTitle.Length > 200)
-                throw new ValidationException(
-                    "The saved quiz title is too long.");
+            string copyTitle = prefix + Truncate(sourceQuiz.Title, Limits.QuizTitleMax - prefix.Length);
 
             var copy = new Quiz
             {
@@ -171,6 +169,7 @@ namespace QuattroLingo.Services
                 throw new ValidationException("A quiz must have at least 1 question.");
 
             ValidateQuiz(request.Title, request.Description, request.Questions);
+            await EnsureCardsOwnedAsync(userId, request.Questions.Select(q => q.CardId));
 
             quiz.Title = request.Title;
             quiz.Description = request.Description;
@@ -222,6 +221,7 @@ namespace QuattroLingo.Services
             await EnsureQuizIsNotInUseAsync(quiz.Id);
 
             ValidateQuestion(request);
+            await EnsureCardsOwnedAsync(userId, [request.CardId]);
 
             if (await quizzes.CountQuestionsAsync(quizId) >= Limits.QuestionsPerQuiz)
                 throw new ValidationException($"A quiz can have at most {Limits.QuestionsPerQuiz} questions.");
@@ -245,6 +245,7 @@ namespace QuattroLingo.Services
             await EnsureQuizIsNotInUseAsync(question.QuizId);
 
             ValidateQuestion(request);
+            await EnsureCardsOwnedAsync(userId, [request.CardId]);
 
             question.Text = request.Text;
             question.TimeLimitSeconds = request.TimeLimitSeconds;
@@ -371,6 +372,15 @@ namespace QuattroLingo.Services
             foreach (var question in questions)
                 ValidateQuestion(question);
         }
+
+        private async Task EnsureCardsOwnedAsync(string userId, IEnumerable<int?> cardIds)
+        {
+            var ids = cardIds.OfType<int>().ToList();
+
+            if (ids.Count > 0 && !await quizzes.OwnsAllCardsAsync(userId, ids))
+                throw new ValidationException(CardNotFound);
+        }
+
         private async Task EnsureQuizIsNotInUseAsync(int quizId)
         {
             if (await quizzes.HasActiveRoomAsync(quizId))
@@ -404,6 +414,15 @@ namespace QuattroLingo.Services
 
             if (question.AnswerOptions.Count(a => a.IsCorrect) != 1)
                 throw new ValidationException(OneCorrectAnswer);
+        }
+
+        private static string Truncate(string value, int maxLength)
+        {
+            if (value.Length <= maxLength)
+                return value;
+
+            var cut = char.IsHighSurrogate(value[maxLength - 1]) ? maxLength - 1 : maxLength;
+            return value[..cut];
         }
 
         private static Question ToQuestion(QuestionRequest request)

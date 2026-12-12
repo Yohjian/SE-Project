@@ -1,10 +1,10 @@
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
 using QuattroLingo.Data;
 using QuattroLingo.Entities;
 using QuattroLingo.Enums;
-using QuattroLingo.Interfaces.Repositories;
-using Npgsql;
 using QuattroLingo.Exceptions;
+using QuattroLingo.Interfaces.Repositories;
 
 namespace QuattroLingo.Repositories
 {

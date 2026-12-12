@@ -23,8 +23,6 @@ namespace QuattroLingo.Interfaces.Repositories
 
         Task<VocabularyCard?> GetCardAsync(int setId, int cardId);
 
-        Task UpdateSetAsync(VocabularySet set);
-
         Task UpdateCardAsync(VocabularyCard card);
     }
 }

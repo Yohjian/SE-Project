@@ -168,7 +168,7 @@ namespace QuattroLingo.Tests.Integration
             var created = await create.Content.ReadFromJsonAsync<SetResult>();
 
             var intruder = await LoggedInClientAsync();
-            var response = await intruder.GetAsync($"/api/sets/{created!.Id}");
+            var response = await intruder.GetAsync($"/api/sets/{created!.Id}/cards");
 
             Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
             AssertProblemJson(response);
