@@ -1,12 +1,8 @@
 import axios from "axios";
 import { clearSession, getToken } from "./auth";
 import {
-    AnswerOptionRequest,
-    AnswerOptionResponse,
     CardResponse,
     CreateQuizRequest,
-    QuestionRequest,
-    QuestionResponse,
     QuizEditorResponse,
     QuizSummary,
     SetSummary,
@@ -130,32 +126,6 @@ export const quizApi = {
             isPublic,
         }),
     delete: (quizId: number) => client.delete(`/quizzes/${quizId}`),
-
-    addQuestion: (quizId: number, request: QuestionRequest) =>
-        client.post<QuestionResponse>(`/quizzes/${quizId}/questions`, request),
-    updateQuestion: (questionId: number, request: QuestionRequest) =>
-        client.put<QuestionResponse>(
-            `/quizzes/questions/${questionId}`,
-            request,
-        ),
-    deleteQuestion: (questionId: number) =>
-        client.delete(`/quizzes/questions/${questionId}`),
-
-    addAnswerOption: (questionId: number, request: AnswerOptionRequest) =>
-        client.post<AnswerOptionResponse>(
-            `/quizzes/questions/${questionId}/answers`,
-            request,
-        ),
-    updateAnswerOption: (
-        answerOptionId: number,
-        request: AnswerOptionRequest,
-    ) =>
-        client.put<AnswerOptionResponse>(
-            `/quizzes/answers/${answerOptionId}`,
-            request,
-        ),
-    deleteAnswerOption: (answerOptionId: number) =>
-        client.delete(`/quizzes/answers/${answerOptionId}`),
 };
 
 export const practiceApi = {

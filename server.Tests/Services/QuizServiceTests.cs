@@ -39,9 +39,6 @@ namespace QuattroLingo.Tests.Services
             public Task<int> CountByOwnerAsync(string ownerId) =>
                 Task.FromResult(Quizzes.Count(q => q.OwnerId == ownerId));
 
-            public Task<int> CountQuestionsAsync(int quizId) =>
-                Task.FromResult(Quizzes.FirstOrDefault(q => q.Id == quizId)?.Questions.Count ?? 0);
-
             public Task<bool> OwnsAllCardsAsync(string userId, IEnumerable<int> cardIds) =>
                 Task.FromResult(true);
 
@@ -66,36 +63,6 @@ namespace QuattroLingo.Tests.Services
                 Quizzes.Remove(quiz);
                 return Task.CompletedTask;
             }
-
-            public Task<Question?> GetQuestionByIdAsync(int questionId) =>
-                Task.FromResult(
-                    Quizzes
-                        .SelectMany(q => q.Questions)
-                        .FirstOrDefault(q => q.Id == questionId)
-                );
-
-            public Task<AnswerOption?> GetAnswerOptionByIdAsync(int answerOptionId) =>
-                Task.FromResult(
-                    Quizzes
-                        .SelectMany(q => q.Questions)
-                        .SelectMany(q => q.AnswerOptions)
-                        .FirstOrDefault(a => a.Id == answerOptionId)
-                );
-
-            public Task AddQuestionAsync(Question question) =>
-                Task.CompletedTask;
-
-            public Task DeleteQuestionAsync(Question question) =>
-                Task.CompletedTask;
-
-            public Task AddAnswerOptionAsync(AnswerOption answerOption) =>
-                Task.CompletedTask;
-
-            public Task DeleteAnswerOptionAsync(AnswerOption answerOption) =>
-                Task.CompletedTask;
-
-            public Task SaveChangesAsync() =>
-                Task.CompletedTask;
         }
 
         private readonly FakeQuizRepository _repo = new();
@@ -118,29 +85,6 @@ namespace QuattroLingo.Tests.Services
                     new AnswerOptionRequest("Šuo", false)
                 ]
             );
-        }
-
-        [Fact]
-        public async Task UpdateQuestion_OwnQuestion_ReplacesItsFieldsAndAnswerOptions()
-        {
-            var quiz = new Quiz { Id = 1, OwnerId = "user-1", Title = "Quiz" };
-            var question = new Question
-            {
-                Id = 5, QuizId = 1, Quiz = quiz, Text = "Old", TimeLimitSeconds = 10, Points = 50, OrderIndex = 3,
-                AnswerOptions = [new AnswerOption { Id = 9, Text = "Old answer", IsCorrect = true }]
-            };
-            quiz.Questions.Add(question);
-            _repo.Quizzes.Add(quiz);
-
-            var response = await _service.UpdateQuestionAsync("user-1", 5, ValidQuestion());
-
-            Assert.Equal(("What is apple?", 30, 100, 0), (question.Text, question.TimeLimitSeconds, question.Points, question.OrderIndex));
-            Assert.Equal(
-                [("Obuolys", true), ("Šuo", false)],
-                question.AnswerOptions.Select(a => (a.Text, a.IsCorrect)));
-            Assert.Equal(
-                [("Obuolys", true), ("Šuo", false)],
-                response.AnswerOptions.Select(a => (a.Text, a.IsCorrect)));
         }
 
         [Fact]

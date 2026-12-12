@@ -18,13 +18,13 @@ export interface CardResponse {
     metadata: Record<string, unknown>;
 }
 
-export interface AnswerOptionResponse {
+interface AnswerOptionResponse {
     id: number;
     text: string;
     isCorrect: boolean;
 }
 
-export interface QuestionResponse {
+interface QuestionResponse {
     id: number;
     text: string;
     timeLimitSeconds: number;
@@ -51,7 +51,7 @@ export interface QuizEditorResponse {
     isPublic: boolean;
 }
 
-export interface AnswerOptionRequest {
+interface AnswerOptionRequest {
     text: string;
     isCorrect: boolean;
 }

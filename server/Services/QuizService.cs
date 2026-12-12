@@ -12,8 +12,6 @@ namespace QuattroLingo.Services
     public class QuizService(IQuizRepository quizzes) : IQuizService
     {
         private const string QuizNotFound = "Quiz not found.";
-        private const string QuestionNotFound = "Question not found.";
-        private const string AnswerOptionNotFound = "Answer option not found.";
         private const string QuizForbidden = "Forbidden.";
         private const string TitleRequired = "Quiz title is required.";
         private const string MinimumAnswers = "A question must have at least 2 answer options.";
@@ -208,150 +206,6 @@ namespace QuattroLingo.Services
             await quizzes.DeleteAsync(quiz);
         }
 
-        public async Task<QuestionResponse> AddQuestionAsync(string userId, int quizId, QuestionRequest request)
-        {
-            var quiz = await quizzes.GetByIdAsync(quizId)
-                ?? throw new NotFoundException(QuizNotFound);
-
-            if (quiz.OwnerId != userId)
-                throw new ForbiddenException(QuizForbidden);
-
-            await EnsureQuizIsNotInUseAsync(quiz.Id);
-
-            ValidateQuestion(request);
-            await EnsureCardsOwnedAsync(userId, [request.CardId]);
-
-            if (await quizzes.CountQuestionsAsync(quizId) >= Limits.QuestionsPerQuiz)
-                throw new ValidationException($"A quiz can have at most {Limits.QuestionsPerQuiz} questions.");
-
-            var question = ToQuestion(request);
-            question.QuizId = quizId;
-
-            await quizzes.AddQuestionAsync(question);
-
-            return ToQuestionResponse(question);
-        }
-
-        public async Task<QuestionResponse> UpdateQuestionAsync(string userId, int questionId, QuestionRequest request)
-        {
-            var question = await quizzes.GetQuestionByIdAsync(questionId)
-                ?? throw new NotFoundException(QuestionNotFound);
-
-            if (question.Quiz?.OwnerId != userId)
-                throw new ForbiddenException(QuizForbidden);
-
-            await EnsureQuizIsNotInUseAsync(question.QuizId);
-
-            ValidateQuestion(request);
-            await EnsureCardsOwnedAsync(userId, [request.CardId]);
-
-            question.Text = request.Text;
-            question.TimeLimitSeconds = request.TimeLimitSeconds;
-            question.Points = request.Points;
-            question.OrderIndex = request.OrderIndex;
-            question.CardId = request.CardId ?? question.CardId;
-            question.AnswerOptions = request.AnswerOptions.Select(ToAnswerOption).ToList();
-
-            await quizzes.SaveChangesAsync();
-
-            return ToQuestionResponse(question);
-        }
-
-        public async Task DeleteQuestionAsync(string userId, int questionId)
-        {
-            var question = await quizzes.GetQuestionByIdAsync(questionId)
-                ?? throw new NotFoundException(QuestionNotFound);
-
-            if (question.Quiz?.OwnerId != userId)
-                throw new ForbiddenException(QuizForbidden);
-
-            await EnsureQuizIsNotInUseAsync(question.QuizId);
-
-            await quizzes.DeleteQuestionAsync(question);
-        }
-
-        public async Task<AnswerOptionResponse> AddAnswerOptionAsync(string userId, int questionId, AnswerOptionRequest request)
-        {
-            var question = await quizzes.GetQuestionByIdAsync(questionId)
-                ?? throw new NotFoundException(QuestionNotFound);
-
-            if (question.Quiz?.OwnerId != userId)
-                throw new ForbiddenException(QuizForbidden);
-
-            await EnsureQuizIsNotInUseAsync(question.QuizId);
-
-            if (string.IsNullOrWhiteSpace(request.Text))
-                throw new ValidationException(AnswerTextRequired);
-
-            Limits.EnsureMaxLength(request.Text, Limits.AnswerTextMax, "Answer text");
-            if (question.AnswerOptions.Count >= Limits.AnswerOptionsMax)
-                throw new ValidationException($"A question can have at most {Limits.AnswerOptionsMax} answer options.");
-
-            if (request.IsCorrect && question.AnswerOptions.Any(a => a.IsCorrect))
-                throw new ValidationException(OneCorrectAnswer);
-
-            var answerOption = new AnswerOption
-            {
-                QuestionId = questionId,
-                Text = request.Text,
-                IsCorrect = request.IsCorrect
-            };
-
-            await quizzes.AddAnswerOptionAsync(answerOption);
-
-            return answerOption.ToAnswerResponse();
-        }
-
-        public async Task<AnswerOptionResponse> UpdateAnswerOptionAsync(string userId, int answerOptionId, AnswerOptionRequest request)
-        {
-            var answerOption = await quizzes.GetAnswerOptionByIdAsync(answerOptionId)
-                ?? throw new NotFoundException(AnswerOptionNotFound);
-
-            if (answerOption.Question?.Quiz?.OwnerId != userId)
-                throw new ForbiddenException(QuizForbidden);
-
-            var question = answerOption.Question;
-
-            await EnsureQuizIsNotInUseAsync(answerOption.Question.QuizId);
-
-            if (string.IsNullOrWhiteSpace(request.Text))
-                throw new ValidationException(AnswerTextRequired);
-
-            Limits.EnsureMaxLength(request.Text, Limits.AnswerTextMax, "Answer text");
-
-            if (request.IsCorrect && !answerOption.IsCorrect && question.AnswerOptions.Any(a => a.IsCorrect))
-                throw new ValidationException(OneCorrectAnswer);
-
-            if (!request.IsCorrect && answerOption.IsCorrect)
-                throw new ValidationException(OneCorrectAnswer);
-
-            answerOption.Text = request.Text;
-            answerOption.IsCorrect = request.IsCorrect;
-
-            await quizzes.SaveChangesAsync();
-
-            return answerOption.ToAnswerResponse();
-        }
-
-        public async Task DeleteAnswerOptionAsync(string userId, int answerOptionId)
-        {
-            var answerOption = await quizzes.GetAnswerOptionByIdAsync(answerOptionId)
-                ?? throw new NotFoundException(AnswerOptionNotFound);
-
-            if (answerOption.Question?.Quiz?.OwnerId != userId)
-                throw new ForbiddenException(QuizForbidden);
-
-            await EnsureQuizIsNotInUseAsync(answerOption.Question.QuizId);
-
-            if (answerOption.Question.AnswerOptions.Count <= 2)
-                throw new ValidationException(MinimumAnswers);
-
-            if (answerOption.IsCorrect)
-                throw new ValidationException(OneCorrectAnswer);
-
-            await quizzes.DeleteAnswerOptionAsync(answerOption);
-        }
-
         private static void ValidateQuiz(string title, string? description, List<QuestionRequest> questions)
         {
             if (string.IsNullOrWhiteSpace(title))
@@ -441,12 +295,6 @@ namespace QuattroLingo.Services
                 .Select(q => new QuestionResponse(q.Id, q.Text, q.TimeLimitSeconds, q.Points, q.OrderIndex,
                     q.AnswerOptions.Select(a => a.ToAnswerResponse()).ToList(), q.CardId))
                 .ToList(), quiz.IsPublic);
-        }
-
-        private static QuestionResponse ToQuestionResponse(Question question)
-        {
-            return new QuestionResponse(question.Id, question.Text, question.TimeLimitSeconds, question.Points, question.OrderIndex,
-                question.AnswerOptions.Select(a => a.ToAnswerResponse()).ToList(), question.CardId);
         }
 
         public async Task<List<QuizSummary>> GetPublicQuizzesAsync()
