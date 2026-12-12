@@ -15,6 +15,7 @@ namespace QuattroLingo.Tests.Services
         {
             public readonly List<VocabularySet> Sets = [];
             public readonly List<VocabularyCard> Cards = [];
+            public readonly List<SetFolder> Folders = [];
             private int _nextSetId = 1;
             private int _nextCardId = 1;
 
@@ -77,6 +78,44 @@ namespace QuattroLingo.Tests.Services
                 return Task.CompletedTask;
             }
 
+            public Task<List<SetFolder>> GetFoldersAsync(string userId) =>
+                Task.FromResult(Folders.Where(f => f.UserId == userId).OrderBy(f => f.Name).ToList());
+
+            public Task<bool> FolderExistsForUserAsync(string userId, int folderId) =>
+                Task.FromResult(Folders.Any(f => f.Id == folderId && f.UserId == userId));
+
+            public Task<bool> FolderNameTakenAsync(string userId, string name, int? excludeFolderId = null) =>
+                Task.FromResult(Folders.Any(f =>
+                    f.UserId == userId && f.Id != excludeFolderId &&
+                    string.Equals(f.Name, name, StringComparison.OrdinalIgnoreCase)));
+
+            public Task<SetFolder> AddFolderAsync(SetFolder folder)
+            {
+                folder.Id = Folders.Count == 0 ? 1 : Folders.Max(f => f.Id) + 1;
+                Folders.Add(folder);
+                return Task.FromResult(folder);
+            }
+
+            public Task RenameFolderAsync(int folderId, string name)
+            {
+                Folders.Single(f => f.Id == folderId).Name = name;
+                return Task.CompletedTask;
+            }
+
+            public Task DeleteFolderAsync(int folderId)
+            {
+                Folders.RemoveAll(f => f.Id == folderId);
+                foreach (var set in Sets.Where(s => s.FolderId == folderId))
+                    set.FolderId = null;
+                return Task.CompletedTask;
+            }
+
+            public Task MoveSetAsync(int setId, int? folderId)
+            {
+                Sets.Single(s => s.Id == setId).FolderId = folderId;
+                return Task.CompletedTask;
+            }
+
         }
 
         private readonly FakeSetRepository _repo = new();
@@ -84,12 +123,10 @@ namespace QuattroLingo.Tests.Services
 
         public SetServiceTests()
         {
-            var db = TestDb.Create();
-            db.SetFolders.Add(new SetFolder { Id = 1, UserId = "user-1", Name = "Folder" });
-            db.SetFolders.Add(new SetFolder { Id = 2, UserId = "user-2", Name = "Folder" });
-            db.SaveChanges();
+            _repo.Folders.Add(new SetFolder { Id = 1, UserId = "user-1", Name = "Folder" });
+            _repo.Folders.Add(new SetFolder { Id = 2, UserId = "user-2", Name = "Folder" });
 
-            _service = new SetService(_repo, db);
+            _service = new SetService(_repo);
         }
 
         [Fact]

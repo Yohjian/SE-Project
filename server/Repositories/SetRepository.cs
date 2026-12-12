@@ -86,5 +86,58 @@ namespace QuattroLingo.Repositories
             db.Entry(card).Property(c => c.Meta).IsModified = true;
             await db.SaveChangesAsync();
         }
+
+        public Task<List<SetFolder>> GetFoldersAsync(string userId) =>
+            db.SetFolders
+                .AsNoTracking()
+                .Where(f => f.UserId == userId)
+                .OrderBy(f => f.Name)
+                .ToListAsync();
+
+        public Task<bool> FolderExistsForUserAsync(string userId, int folderId) =>
+            db.SetFolders.AnyAsync(f => f.Id == folderId && f.UserId == userId);
+
+        public Task<bool> FolderNameTakenAsync(string userId, string name, int? excludeFolderId = null) =>
+            db.SetFolders.AnyAsync(f =>
+                f.UserId == userId &&
+                f.Id != excludeFolderId &&
+                f.Name.ToLower() == name.ToLower());
+
+        public async Task<SetFolder> AddFolderAsync(SetFolder folder)
+        {
+            db.SetFolders.Add(folder);
+            await db.SaveChangesAsync();
+            return folder;
+        }
+
+        public async Task RenameFolderAsync(int folderId, string name)
+        {
+            var folder = await db.SetFolders.FindAsync(folderId);
+            if (folder is null) return;
+
+            folder.Name = name;
+            await db.SaveChangesAsync();
+        }
+
+        public async Task DeleteFolderAsync(int folderId)
+        {
+            // Loading the sets lets EF clear their FolderId on providers without the SetNull FK (EF InMemory).
+            var folder = await db.SetFolders
+                .Include(f => f.Sets)
+                .FirstOrDefaultAsync(f => f.Id == folderId);
+            if (folder is null) return;
+
+            db.SetFolders.Remove(folder);
+            await db.SaveChangesAsync();
+        }
+
+        public async Task MoveSetAsync(int setId, int? folderId)
+        {
+            var set = await db.Sets.FindAsync(setId);
+            if (set is null) return;
+
+            set.FolderId = folderId;
+            await db.SaveChangesAsync();
+        }
     }
 }

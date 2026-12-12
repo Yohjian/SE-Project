@@ -15,12 +15,9 @@ namespace QuattroLingo.Tests.Services
 
         public SetServiceLimitsTests()
         {
-            var db = TestDb.Create();
-            db.SetFolders.Add(new SetFolder { Id = 1, UserId = "user-1", Name = "Folder" });
-            db.SaveChanges();
-
-            _service = new SetService(_repo, db);
+            _service = new SetService(_repo);
             _repo.ExistsForUserAsync("user-1", 1).Returns(true);
+            _repo.FolderExistsForUserAsync("user-1", 1).Returns(true);
         }
 
         private static string Long(int n) => new('x', n);

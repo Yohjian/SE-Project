@@ -25,5 +25,19 @@ namespace QuattroLingo.Interfaces.Repositories
         Task<VocabularyCard?> GetCardAsync(int setId, int cardId);
 
         Task SetCardMetadataAsync(int cardId, string key, JsonElement value);
+
+        Task<List<SetFolder>> GetFoldersAsync(string userId);
+
+        Task<bool> FolderExistsForUserAsync(string userId, int folderId);
+
+        Task<bool> FolderNameTakenAsync(string userId, string name, int? excludeFolderId = null);
+
+        Task<SetFolder> AddFolderAsync(SetFolder folder);
+
+        Task RenameFolderAsync(int folderId, string name);
+
+        Task DeleteFolderAsync(int folderId);
+
+        Task MoveSetAsync(int setId, int? folderId);
     }
 }
