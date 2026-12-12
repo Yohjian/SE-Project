@@ -20,6 +20,7 @@ namespace QuattroLingo.Repositories
         {
             return await _context.Quizzes
                 .Where(q => q.OwnerId == ownerId)
+                .Include(q => q.Owner)
                 .Include(q => q.Questions)
                     .ThenInclude(q => q.AnswerOptions)
                 .ToListAsync();
@@ -115,6 +116,7 @@ namespace QuattroLingo.Repositories
                 .AsNoTracking()
                 .Where(q => q.IsPublic)
                 .Include(q => q.Owner)
+                .Include(q => q.Questions)
                 .OrderBy(q => q.Title)
                 .ToListAsync();
         }

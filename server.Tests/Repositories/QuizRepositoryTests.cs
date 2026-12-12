@@ -62,6 +62,7 @@ namespace QuattroLingo.Tests.Repositories
         [Fact]
         public async Task GetByOwnerIdAsync_SeveralOwners_ReturnsOnlyThatOwnersQuizzes()
         {
+            await SeedUsersAsync(("user-1", "Ona"), ("user-2", "Jonas"));
             await SeedAsync(MakeQuiz("user-1", "Mine"));
             await SeedAsync(MakeQuiz("user-2", "Theirs"));
 
@@ -73,12 +74,24 @@ namespace QuattroLingo.Tests.Repositories
         [Fact]
         public async Task GetByOwnerIdAsync_OwnQuiz_IncludesQuestionsAndAnswerOptions()
         {
+            await SeedUsersAsync(("user-1", "Ona"));
             await SeedAsync(MakeQuiz());
 
             var quiz = Assert.Single(await _repository.GetByOwnerIdAsync("user-1"));
 
             var question = Assert.Single(quiz.Questions);
             Assert.Equal(2, question.AnswerOptions.Count);
+        }
+
+        [Fact]
+        public async Task GetByOwnerIdAsync_OwnQuiz_IncludesOwner()
+        {
+            await SeedUsersAsync(("user-1", "Ona"));
+            await SeedAsync(MakeQuiz());
+
+            var quiz = Assert.Single(await _repository.GetByOwnerIdAsync("user-1"));
+
+            Assert.Equal("Ona", quiz.Owner!.DisplayName);
         }
 
         [Fact]
@@ -302,6 +315,17 @@ namespace QuattroLingo.Tests.Repositories
             var quiz = Assert.Single(await _repository.GetPublicAsync());
 
             Assert.Equal("Ona", quiz.Owner!.DisplayName);
+        }
+
+        [Fact]
+        public async Task GetPublicAsync_PublicQuiz_IncludesQuestions()
+        {
+            await SeedUsersAsync(("user-1", "Ona"));
+            await SeedAsync(MakeQuiz(isPublic: true));
+
+            var quiz = Assert.Single(await _repository.GetPublicAsync());
+
+            Assert.Single(quiz.Questions);
         }
 
         [Fact]
