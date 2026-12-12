@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef, useMemo, useCallback } from "react";
 import { createPortal } from "react-dom";
-import axios from "axios";
 
+import { getErrorMessages } from "../api/auth";
 import { cardApi, setApi, setFolderApi } from "../api/client";
 import type { CardResponse, SetFolder, SetSummary } from "../api/types";
 import { useNotification } from "../components/notification";
@@ -38,16 +38,6 @@ function parseMetaValue(raw: string): unknown {
 interface MetaField {
     key: string;
     value: string;
-}
-
-function errorMessage(error: unknown, fallback: string) {
-    if (!axios.isAxiosError(error)) return fallback;
-
-    const data = error.response?.data;
-
-    if (typeof data === "string") return data;
-
-    return data?.detail ?? data?.title ?? fallback;
 }
 
 export default function Sets() {
@@ -262,7 +252,7 @@ export default function Sets() {
 
             showNotification("Folder created.", "success");
         } catch (error) {
-            showNotification(errorMessage(error, "Failed to create folder."));
+            showNotification(getErrorMessages(error, "Failed to create folder.")[0]);
         } finally {
             setIsSavingFolder(false);
         }
@@ -297,7 +287,7 @@ export default function Sets() {
             setRenamingFolder(null);
             showNotification("Folder renamed.", "success");
         } catch (error) {
-            showNotification(errorMessage(error, "Failed to rename folder."));
+            showNotification(getErrorMessages(error, "Failed to rename folder.")[0]);
         } finally {
             setIsRenamingFolder(false);
         }
@@ -341,7 +331,7 @@ export default function Sets() {
                 "success",
             );
         } catch (error) {
-            showNotification(errorMessage(error, "Failed to delete folder."));
+            showNotification(getErrorMessages(error, "Failed to delete folder.")[0]);
         }
     };
 
@@ -379,7 +369,7 @@ export default function Sets() {
 
             showNotification("Set created.", "success");
         } catch (error) {
-            showNotification(errorMessage(error, "Failed to create set."));
+            showNotification(getErrorMessages(error, "Failed to create set.")[0]);
         } finally {
             setIsSavingSet(false);
         }
@@ -421,7 +411,7 @@ export default function Sets() {
 
             showNotification("Set moved.", "success");
         } catch (error) {
-            showNotification(errorMessage(error, "Failed to move set."));
+            showNotification(getErrorMessages(error, "Failed to move set.")[0]);
         }
     };
 
@@ -469,7 +459,7 @@ export default function Sets() {
             showNotification("Card added.", "success");
             handleCancel();
         } catch (error) {
-            showNotification(errorMessage(error, "Failed to add card."));
+            showNotification(getErrorMessages(error, "Failed to add card.")[0]);
         } finally {
             setIsSaving(false);
         }
@@ -541,7 +531,7 @@ export default function Sets() {
                 setEditingMetaCardId(null);
                 showNotification("Metadata saved.", "success");
             } catch (error) {
-                showNotification(errorMessage(error, "Failed to save metadata."));
+                showNotification(getErrorMessages(error, "Failed to save metadata.")[0]);
             }
         },
         [selectedSetId, metaKey, metaValue, showNotification],
