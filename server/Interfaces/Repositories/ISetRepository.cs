@@ -8,6 +8,8 @@ namespace QuattroLingo.Interfaces.Repositories
     {
         Task<List<SetListItem>> GetByUserAsync(string userId);
 
+        Task<int> CountByUserAsync(string userId);
+
         Task<VocabularySet?> GetOwnedWithCardsAsync(string userId, int setId);
 
         Task<bool> ExistsForUserAsync(string userId, int setId);

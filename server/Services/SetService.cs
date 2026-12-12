@@ -31,7 +31,7 @@ namespace QuattroLingo.Services
 
             Limits.EnsureMaxLength(name, Limits.SetNameMax, "Set name");
 
-            if ((await sets.GetByUserAsync(userId)).Count >= Limits.SetsPerUser)
+            if (await sets.CountByUserAsync(userId) >= Limits.SetsPerUser)
                 throw new ValidationException($"You can have at most {Limits.SetsPerUser} sets.");
             await EnsureFolderOwnedAsync(userId, folderId);
 

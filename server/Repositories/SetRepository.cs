@@ -15,6 +15,9 @@ namespace QuattroLingo.Repositories
                 .Select(s => new SetListItem(s.Id, s.Name, s.Cards.Count, s.CreatedAt, s.FolderId))
                 .ToListAsync();
 
+        public Task<int> CountByUserAsync(string userId) =>
+            db.Sets.CountAsync(s => s.UserId == userId);
+
         public Task<VocabularySet?> GetOwnedWithCardsAsync(string userId, int setId) =>
             db.Sets
                 .AsNoTracking()

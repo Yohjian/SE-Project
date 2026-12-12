@@ -25,6 +25,9 @@ namespace QuattroLingo.Tests.Services
                     .Select(s => new SetListItem(s.Id, s.Name, Cards.Count(c => c.SetId == s.Id), s.CreatedAt))
                     .ToList());
 
+            public Task<int> CountByUserAsync(string userId) =>
+                Task.FromResult(Sets.Count(s => s.UserId == userId));
+
             public Task<VocabularySet?> GetOwnedWithCardsAsync(string userId, int setId)
             {
                 var set = Sets.FirstOrDefault(s => s.UserId == userId && s.Id == setId);

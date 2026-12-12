@@ -178,6 +178,17 @@ namespace QuattroLingo.Tests.Repositories
 
 
         [Fact]
+        public async Task CountByUserAsync_CountsOnlyThatUsersSets()
+        {
+            _db.Sets.Add(new VocabularySet { UserId = "user-1", Name = "Second", CreatedAt = DateTime.UtcNow });
+            await _db.SaveChangesAsync();
+
+            Assert.Equal(2, await _repository.CountByUserAsync("user-1"));
+            Assert.Equal(1, await _repository.CountByUserAsync("user-2"));
+            Assert.Equal(0, await _repository.CountByUserAsync("nobody"));
+        }
+
+        [Fact]
         public async Task DeleteCardAsync_ExistingCard_RemovesOnlyThatCard()
         {
             var catId = (await _db.Cards.SingleAsync(c => c.Term == "cat")).Id;

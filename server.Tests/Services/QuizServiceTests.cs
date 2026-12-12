@@ -121,6 +121,29 @@ namespace QuattroLingo.Tests.Services
         }
 
         [Fact]
+        public async Task UpdateQuestion_OwnQuestion_ReplacesItsFieldsAndAnswerOptions()
+        {
+            var quiz = new Quiz { Id = 1, OwnerId = "user-1", Title = "Quiz" };
+            var question = new Question
+            {
+                Id = 5, QuizId = 1, Quiz = quiz, Text = "Old", TimeLimitSeconds = 10, Points = 50, OrderIndex = 3,
+                AnswerOptions = [new AnswerOption { Id = 9, Text = "Old answer", IsCorrect = true }]
+            };
+            quiz.Questions.Add(question);
+            _repo.Quizzes.Add(quiz);
+
+            var response = await _service.UpdateQuestionAsync("user-1", 5, ValidQuestion());
+
+            Assert.Equal(("What is apple?", 30, 100, 0), (question.Text, question.TimeLimitSeconds, question.Points, question.OrderIndex));
+            Assert.Equal(
+                [("Obuolys", true), ("Šuo", false)],
+                question.AnswerOptions.Select(a => (a.Text, a.IsCorrect)));
+            Assert.Equal(
+                [("Obuolys", true), ("Šuo", false)],
+                response.AnswerOptions.Select(a => (a.Text, a.IsCorrect)));
+        }
+
+        [Fact]
         public async Task Update_QuizOwnedBySomeoneElse_ThrowsForbidden()
         {
             var created = await _service.CreateAsync(

@@ -18,8 +18,6 @@ namespace QuattroLingo.Services
         private const string TitleRequired = "Quiz title is required.";
         private const string MinimumAnswers = "A question must have at least 2 answer options.";
         private const string OneCorrectAnswer = "A question must have exactly one correct answer.";
-        private const string CannotDeleteAnswer = "A question must have at least 2 answer options.";
-        private const string CannotChangeCorrectAnswer = "A question must have exactly one correct answer.";
         private const string QuestionTextRequired = "Question text is required.";
         private const string AnswerTextRequired = "Answer text is required.";
         private static readonly string QuestionTimeRange = $"Question time limit must be between {Limits.TimeLimitMinSeconds} and {Limits.TimeLimitMaxSeconds} seconds.";
@@ -252,11 +250,7 @@ namespace QuattroLingo.Services
             question.Points = request.Points;
             question.OrderIndex = request.OrderIndex;
             question.CardId = request.CardId ?? question.CardId;
-            question.AnswerOptions = request.AnswerOptions.Select(a => new AnswerOption
-            {
-                Text = a.Text,
-                IsCorrect = a.IsCorrect
-            }).ToList();
+            question.AnswerOptions = request.AnswerOptions.Select(ToAnswerOption).ToList();
 
             await quizzes.SaveChangesAsync();
 
@@ -294,7 +288,7 @@ namespace QuattroLingo.Services
                 throw new ValidationException($"A question can have at most {Limits.AnswerOptionsMax} answer options.");
 
             if (request.IsCorrect && question.AnswerOptions.Any(a => a.IsCorrect))
-                throw new ValidationException(CannotChangeCorrectAnswer);
+                throw new ValidationException(OneCorrectAnswer);
 
             var answerOption = new AnswerOption
             {
@@ -326,10 +320,10 @@ namespace QuattroLingo.Services
             Limits.EnsureMaxLength(request.Text, Limits.AnswerTextMax, "Answer text");
 
             if (request.IsCorrect && !answerOption.IsCorrect && question.AnswerOptions.Any(a => a.IsCorrect))
-                throw new ValidationException(CannotChangeCorrectAnswer);
+                throw new ValidationException(OneCorrectAnswer);
 
             if (!request.IsCorrect && answerOption.IsCorrect)
-                throw new ValidationException(CannotChangeCorrectAnswer);
+                throw new ValidationException(OneCorrectAnswer);
 
             answerOption.Text = request.Text;
             answerOption.IsCorrect = request.IsCorrect;
@@ -350,10 +344,10 @@ namespace QuattroLingo.Services
             await EnsureQuizIsNotInUseAsync(answerOption.Question.QuizId);
 
             if (answerOption.Question.AnswerOptions.Count <= 2)
-                throw new ValidationException(CannotDeleteAnswer);
+                throw new ValidationException(MinimumAnswers);
 
             if (answerOption.IsCorrect)
-                throw new ValidationException(CannotChangeCorrectAnswer);
+                throw new ValidationException(OneCorrectAnswer);
 
             await quizzes.DeleteAnswerOptionAsync(answerOption);
         }
@@ -434,13 +428,12 @@ namespace QuattroLingo.Services
                 Points = request.Points,
                 OrderIndex = request.OrderIndex,
                 CardId = request.CardId,
-                AnswerOptions = request.AnswerOptions.Select(a => new AnswerOption
-                {
-                    Text = a.Text,
-                    IsCorrect = a.IsCorrect
-                }).ToList()
+                AnswerOptions = request.AnswerOptions.Select(ToAnswerOption).ToList()
             };
         }
+
+        private static AnswerOption ToAnswerOption(AnswerOptionRequest request) =>
+            new() { Text = request.Text, IsCorrect = request.IsCorrect };
 
         private static QuizEditorResponse ToResponse(Quiz quiz)
         {

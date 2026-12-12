@@ -3,7 +3,6 @@ using QuattroLingo.Entities;
 using QuattroLingo.Exceptions;
 using QuattroLingo.Helpers;
 using QuattroLingo.Interfaces.Repositories;
-using QuattroLingo.Repositories;
 using QuattroLingo.Services;
 
 namespace QuattroLingo.Tests.Services
@@ -36,10 +35,7 @@ namespace QuattroLingo.Tests.Services
         [Fact]
         public async Task CreateSet_UserAtSetLimit_ThrowsValidationAndSavesNothing()
         {
-            _repo.GetByUserAsync("user-1").Returns(
-                Enumerable.Range(0, Limits.SetsPerUser)
-                    .Select(i => new SetListItem(i + 1, $"s{i}", 0, DateTime.UtcNow))
-                    .ToList());
+            _repo.CountByUserAsync("user-1").Returns(Limits.SetsPerUser);
 
             await Assert.ThrowsAsync<ValidationException>(() => _service.CreateAsync("user-1", "New", 1));
 
