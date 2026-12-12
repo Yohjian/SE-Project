@@ -1,45 +1,17 @@
 import { useState, useEffect, useRef, useMemo, useCallback } from "react";
-import { createPortal } from "react-dom";
 
 import { getErrorMessages } from "../api/auth";
 import { cardApi, setApi, setFolderApi } from "../api/client";
 import type { CardResponse, SetFolder, SetSummary } from "../api/types";
 import { useNotification } from "../components/notification";
-import { FOLDER_NAME_MAX, SET_NAME_MAX } from "../utils/limits";
+import CreateSetModal from "../components/sets/create_set_modal";
+import RenameFolderModal from "../components/sets/rename_folder_modal";
+import SetCardList from "../components/sets/set_card_list";
+import SetFolderSidebar from "../components/sets/set_folder_sidebar";
+import { downloadBlob, filenameFromHeader } from "../utils/download";
 
 import "../styles/sets.css";
 import "../styles/tree.css";
-
-function filenameFromHeader(header: string | undefined, fallback: string) {
-    if (!header) return fallback;
-
-    const utf8 = /filename\*=UTF-8''([^;]+)/i.exec(header);
-    if (utf8) return decodeURIComponent(utf8[1]);
-    const plain = /filename="?([^";]+)"?/i.exec(header);
-    return plain ? plain[1] : fallback;
-}
-
-function downloadBlob(blob: Blob, filename: string) {
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = filename;
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(url), 0);
-}
-
-function parseMetaValue(raw: string): unknown {
-    if (raw === "true") return true;
-    if (raw === "false") return false;
-    const n = Number(raw);
-    if (raw.trim() !== "" && !isNaN(n)) return n;
-    return raw;
-}
-
-interface MetaField {
-    key: string;
-    value: string;
-}
 
 export default function Sets() {
     const [sets, setSets] = useState<SetSummary[]>([]);
@@ -54,41 +26,23 @@ export default function Sets() {
         new Set(),
     );
 
-    const [newFolderName, setNewFolderName] = useState("");
-    const [isAddingFolder, setIsAddingFolder] = useState(false);
-    const [isSavingFolder, setIsSavingFolder] = useState(false);
-
     const [renamingFolder, setRenamingFolder] = useState<SetFolder | null>(
         null,
     );
-    const [renameValue, setRenameValue] = useState("");
-    const [isRenamingFolder, setIsRenamingFolder] = useState(false);
 
-    const [newSetName, setNewSetName] = useState("");
     const [isAddingSet, setIsAddingSet] = useState(false);
-    const [isSavingSet, setIsSavingSet] = useState(false);
     const [newSetFolderId, setNewSetFolderId] = useState<number | null>(null);
 
     const [viewMode, setViewMode] = useState<"grid" | "list">("grid");
 
     const [search, setSearch] = useState("");
     const [isAdding, setIsAdding] = useState(false);
-    const [newTerm, setNewTerm] = useState("");
-    const [newDefinition, setNewDefinition] = useState("");
-    const [newMetadata, setNewMetadata] = useState<MetaField[]>([]);
-    const [isSaving, setIsSaving] = useState(false);
     const [cards, setCards] = useState<CardResponse[]>([]);
     const [showExportMenu, setShowExportMenu] = useState(false);
     const [showSortMenu, setShowSortMenu] = useState(false);
     const [sortBy, setSortBy] = useState("");
     const [sortAsc, setSortAsc] = useState(true);
-    const [editingMetaCardId, setEditingMetaCardId] = useState<number | null>(
-        null,
-    );
-    const [metaKey, setMetaKey] = useState("");
-    const [metaValue, setMetaValue] = useState("");
 
-    const termRef = useRef<HTMLInputElement>(null);
     const exportRef = useRef<HTMLDivElement>(null);
     const sortRef = useRef<HTMLDivElement>(null);
 
@@ -132,15 +86,6 @@ export default function Sets() {
         [sets, selectedSetId],
     );
 
-    const setsInFolder = (folderId: number) => {
-        return sets.filter((set) => set.folderId === folderId);
-    };
-
-    useEffect(() => {
-        if (isAdding) termRef.current?.focus();
-    }, [isAdding]);
-
-    // FIX 1: use consistent parameter name 'event', and both checks are at the same level
     useEffect(() => {
         const handler = (event: MouseEvent) => {
             if (
@@ -229,13 +174,12 @@ export default function Sets() {
         setSearch("");
     };
 
-    const handleCreateFolder = async () => {
-        const name = newFolderName.trim();
+    const openCreateSet = () => {
+        setNewSetFolderId(selectedFolderId ?? folders[0]?.id ?? null);
+        setIsAddingSet(true);
+    };
 
-        if (!name || isSavingFolder) return;
-
-        setIsSavingFolder(true);
-
+    const createFolder = async (name: string) => {
         try {
             const response = await setFolderApi.create(name);
 
@@ -248,53 +192,36 @@ export default function Sets() {
             });
 
             selectFolder(response.data.id);
-            setNewFolderName("");
-            setIsAddingFolder(false);
 
             showNotification("Folder created.", "success");
+            return true;
         } catch (error) {
             showNotification(getErrorMessages(error, "Failed to create folder.")[0]);
-        } finally {
-            setIsSavingFolder(false);
+            return false;
         }
     };
 
-    const handleRenameFolder = async () => {
-        if (!renamingFolder || isRenamingFolder) return;
-
-        const name = renameValue.trim();
-
-        if (!name) {
-            showNotification("Folder name cannot be empty.");
-            return;
-        }
-
-        if (name === renamingFolder.name) {
-            setRenamingFolder(null);
-            return;
-        }
-
-        setIsRenamingFolder(true);
-
+    const renameFolder = async (folder: SetFolder, name: string) => {
         try {
-            const response = await setFolderApi.rename(renamingFolder.id, name);
+            const response = await setFolderApi.rename(folder.id, name);
 
             setFolders((previous) =>
                 previous.map((item) =>
-                    item.id === renamingFolder.id ? response.data : item,
+                    item.id === folder.id ? response.data : item,
                 ),
             );
 
-            setRenamingFolder(null);
             showNotification("Folder renamed.", "success");
+            return true;
         } catch (error) {
             showNotification(getErrorMessages(error, "Failed to rename folder.")[0]);
-        } finally {
-            setIsRenamingFolder(false);
+            return false;
         }
     };
 
     const handleDeleteFolder = async (folder: SetFolder) => {
+        if (!confirm(`Delete "${folder.name}" and all its sets and cards?`)) return;
+
         try {
             await setFolderApi.delete(folder.id);
 
@@ -336,47 +263,30 @@ export default function Sets() {
         }
     };
 
-    // FIX 2: single definition of handleAddSet (removed duplicate useCallback version)
-    const handleAddSet = async () => {
-        const name = newSetName.trim();
-
-        if (!name || isSavingSet) return;
-
-        if (newSetFolderId === null) {
-            showNotification("Select a folder before creating a set.");
-            return;
-        }
-
-        setIsSavingSet(true);
-
+    const createSet = async (name: string, folderId: number) => {
         try {
-            const response = await setApi.create(name, newSetFolderId);
+            const response = await setApi.create(name, folderId);
             const created = response.data;
 
             setSets((previous) => [...previous, created]);
 
-            setSelectedFolderId(newSetFolderId);
+            setSelectedFolderId(folderId);
             setSelectedSetId(created.id);
 
             setExpandedFolders((previous) => {
                 const next = new Set(previous);
-                next.add(newSetFolderId);
+                next.add(folderId);
                 return next;
             });
 
-            setIsAddingSet(false);
-            setNewSetName("");
-            setNewSetFolderId(null);
-
             showNotification("Set created.", "success");
+            return true;
         } catch (error) {
             showNotification(getErrorMessages(error, "Failed to create set.")[0]);
-        } finally {
-            setIsSavingSet(false);
+            return false;
         }
     };
 
-    // FIX 2: single definition of handleDeleteSet (removed duplicate useCallback version)
     const handleDeleteSet = async (setId: number) => {
         if (!confirm("Delete this set and all its cards?")) return;
 
@@ -396,7 +306,7 @@ export default function Sets() {
         }
     };
 
-    const handleMoveSet = async (setId: number, folderId: number | null) => {
+    const handleMoveSet = async (setId: number, folderId: number) => {
         try {
             await setApi.moveToFolder(setId, folderId);
 
@@ -416,62 +326,44 @@ export default function Sets() {
         }
     };
 
-    const handleCancel = useCallback(() => {
-        setIsAdding(false);
-        setNewTerm("");
-        setNewDefinition("");
-        setNewMetadata([]);
-    }, []);
+    const addCard = useCallback(
+        async (
+            term: string,
+            definition: string,
+            metadata: Record<string, unknown> | undefined,
+        ) => {
+            if (selectedSetId === null) {
+                showNotification("No set selected.");
+                return false;
+            }
 
-    const handleSave = useCallback(async () => {
-        if (!newTerm.trim()) return showNotification("A term is needed!");
+            try {
+                const response = await cardApi.add(
+                    selectedSetId,
+                    term,
+                    definition,
+                    metadata,
+                );
 
-        if (!newDefinition.trim())
-            return showNotification("A definition is needed!");
+                setCards((previous) => [...previous, response.data]);
 
-        if (selectedSetId === null) return showNotification("No set selected.");
+                setSets((previous) =>
+                    previous.map((set) =>
+                        set.id === selectedSetId
+                            ? { ...set, cardCount: set.cardCount + 1 }
+                            : set,
+                    ),
+                );
 
-        const metadata = Object.fromEntries(
-            newMetadata
-                .filter((f) => f.key.trim())
-                .map((f) => [f.key.trim(), parseMetaValue(f.value)]),
-        );
-
-        setIsSaving(true);
-
-        try {
-            const response = await cardApi.add(
-                selectedSetId,
-                newTerm,
-                newDefinition,
-                Object.keys(metadata).length > 0 ? metadata : undefined,
-            );
-
-            setCards((previous) => [...previous, response.data]);
-
-            setSets((previous) =>
-                previous.map((set) =>
-                    set.id === selectedSetId
-                        ? { ...set, cardCount: set.cardCount + 1 }
-                        : set,
-                ),
-            );
-
-            showNotification("Card added.", "success");
-            handleCancel();
-        } catch (error) {
-            showNotification(getErrorMessages(error, "Failed to add card.")[0]);
-        } finally {
-            setIsSaving(false);
-        }
-    }, [
-        newTerm,
-        newDefinition,
-        newMetadata,
-        selectedSetId,
-        handleCancel,
-        showNotification,
-    ]);
+                showNotification("Card added.", "success");
+                return true;
+            } catch (error) {
+                showNotification(getErrorMessages(error, "Failed to add card.")[0]);
+                return false;
+            }
+        },
+        [selectedSetId, showNotification],
+    );
 
     const handleDeleteCard = useCallback(
         async (cardId: number) => {
@@ -503,39 +395,27 @@ export default function Sets() {
         [selectedSetId, showNotification],
     );
 
-    const handleSaveCardMeta = useCallback(
-        async (cardId: number) => {
-            if (!selectedSetId || !metaKey.trim()) return;
-            const value = parseMetaValue(metaValue);
+    const saveCardMetadata = useCallback(
+        async (cardId: number, key: string, value: unknown) => {
+            if (!selectedSetId) return false;
+
             try {
-                await cardApi.setMetadata(
-                    selectedSetId,
-                    cardId,
-                    metaKey.trim(),
-                    value,
-                );
+                await cardApi.setMetadata(selectedSetId, cardId, key, value);
                 setCards((prev) =>
                     prev.map((c) =>
                         c.id === cardId
-                            ? {
-                                  ...c,
-                                  metadata: {
-                                      ...c.metadata,
-                                      [metaKey.trim()]: value,
-                                  },
-                              }
+                            ? { ...c, metadata: { ...c.metadata, [key]: value } }
                             : c,
                     ),
                 );
-                setMetaKey("");
-                setMetaValue("");
-                setEditingMetaCardId(null);
                 showNotification("Metadata saved.", "success");
+                return true;
             } catch (error) {
                 showNotification(getErrorMessages(error, "Failed to save metadata.")[0]);
+                return false;
             }
         },
-        [selectedSetId, metaKey, metaValue, showNotification],
+        [selectedSetId, showNotification],
     );
 
     const handleExport = useCallback(
@@ -560,364 +440,44 @@ export default function Sets() {
         [selectedSetId, showNotification],
     );
 
-    const overlay = isAdding
-        ? createPortal(
-              <div className="sets-overlay" onClick={handleCancel} />,
-              document.body,
-          )
-        : null;
-
-    const renderSet = (set: SetSummary) => (
-        <li
-            key={set.id}
-            className={`sidebar-item ${
-                selectedSetId === set.id ? "active" : ""
-            }`}
-        >
-            <button
-                type="button"
-                className="sidebar-item-name"
-                onClick={() => selectSet(set)}
-                aria-current={selectedSetId === set.id ? "true" : undefined}
-            >
-                {set.name}
-            </button>
-
-            <button
-                type="button"
-                className="sidebar-item-delete"
-                onClick={() => handleDeleteSet(set.id)}
-                title={`Delete ${set.name}`}
-                aria-label={`Delete ${set.name}`}
-            >
-                ×
-            </button>
-        </li>
-    );
-
     return (
         <>
-            {overlay}
+            {isAddingSet && (
+                <CreateSetModal
+                    folders={folders}
+                    initialFolderId={newSetFolderId}
+                    onClose={() => setIsAddingSet(false)}
+                    onCreate={createSet}
+                />
+            )}
 
-            {isAddingSet &&
-                createPortal(
-                    <div
-                        className="folder-modal-overlay"
-                        onMouseDown={(event) => {
-                            if (
-                                event.target === event.currentTarget &&
-                                !isSavingSet
-                            ) {
-                                setIsAddingSet(false);
-                            }
-                        }}
-                    >
-                        <div
-                            className="folder-modal"
-                            role="dialog"
-                            aria-modal="true"
-                            aria-labelledby="create-set-title"
-                        >
-                            <h2 id="create-set-title">Create new set</h2>
-
-                            <form
-                                onSubmit={(event) => {
-                                    event.preventDefault();
-                                    void handleAddSet();
-                                }}
-                            >
-                                <label htmlFor="new-set-name">Set name</label>
-
-                                <input
-                                    id="new-set-name"
-                                    autoFocus
-                                    className="input"
-                                    type="text"
-                                    placeholder="Enter set name..."
-                                    value={newSetName}
-                                    onChange={(event) =>
-                                        setNewSetName(event.target.value)
-                                    }
-                                    maxLength={SET_NAME_MAX}
-                                    disabled={isSavingSet}
-                                />
-
-                                <label htmlFor="new-set-folder">Folder</label>
-
-                                <select
-                                    id="new-set-folder"
-                                    className="input"
-                                    value={newSetFolderId ?? ""}
-                                    onChange={(event) =>
-                                        setNewSetFolderId(
-                                            event.target.value
-                                                ? Number(event.target.value)
-                                                : null,
-                                        )
-                                    }
-                                    disabled={isSavingSet}
-                                >
-                                    <option value="" disabled>
-                                        Select a folder
-                                    </option>
-
-                                    {folders.map((folder) => (
-                                        <option
-                                            key={folder.id}
-                                            value={folder.id}
-                                        >
-                                            {folder.name}
-                                        </option>
-                                    ))}
-                                </select>
-
-                                <div className="folder-modal-actions">
-                                    <button
-                                        type="button"
-                                        className="btn btn-secondary"
-                                        onClick={() => setIsAddingSet(false)}
-                                        disabled={isSavingSet}
-                                    >
-                                        Cancel
-                                    </button>
-
-                                    <button
-                                        type="submit"
-                                        className="btn btn-primary"
-                                        disabled={
-                                            isSavingSet ||
-                                            !newSetName.trim() ||
-                                            newSetFolderId === null
-                                        }
-                                    >
-                                        {isSavingSet
-                                            ? "Creating..."
-                                            : "Create set"}
-                                    </button>
-                                </div>
-                            </form>
-                        </div>
-                    </div>,
-                    document.body,
-                )}
-
-            {renamingFolder &&
-                createPortal(
-                    <div
-                        className="folder-modal-overlay"
-                        onMouseDown={(event) => {
-                            if (
-                                event.target === event.currentTarget &&
-                                !isRenamingFolder
-                            ) {
-                                setRenamingFolder(null);
-                            }
-                        }}
-                    >
-                        <div
-                            className="folder-modal"
-                            role="dialog"
-                            aria-modal="true"
-                            aria-labelledby="rename-folder-title"
-                        >
-                            <h2 id="rename-folder-title">Rename folder</h2>
-
-                            <form
-                                onSubmit={(event) => {
-                                    event.preventDefault();
-                                    void handleRenameFolder();
-                                }}
-                            >
-                                <input
-                                    autoFocus
-                                    className="input"
-                                    type="text"
-                                    value={renameValue}
-                                    onChange={(event) =>
-                                        setRenameValue(event.target.value)
-                                    }
-                                    placeholder="Folder name"
-                                    maxLength={FOLDER_NAME_MAX}
-                                    disabled={isRenamingFolder}
-                                    onKeyDown={(event) => {
-                                        if (
-                                            event.key === "Escape" &&
-                                            !isRenamingFolder
-                                        ) {
-                                            setRenamingFolder(null);
-                                        }
-                                    }}
-                                />
-
-                                <div className="folder-modal-actions">
-                                    <button
-                                        type="button"
-                                        className="btn btn-secondary"
-                                        onClick={() => setRenamingFolder(null)}
-                                        disabled={isRenamingFolder}
-                                    >
-                                        Cancel
-                                    </button>
-
-                                    <button
-                                        type="submit"
-                                        className="btn btn-primary"
-                                        disabled={
-                                            isRenamingFolder ||
-                                            !renameValue.trim()
-                                        }
-                                    >
-                                        {isRenamingFolder
-                                            ? "Saving..."
-                                            : "Save"}
-                                    </button>
-                                </div>
-                            </form>
-                        </div>
-                    </div>,
-                    document.body,
-                )}
+            {renamingFolder && (
+                <RenameFolderModal
+                    key={renamingFolder.id}
+                    folder={renamingFolder}
+                    onClose={() => setRenamingFolder(null)}
+                    onRename={renameFolder}
+                />
+            )}
 
             <div className="sets-page">
-                <aside className="sidebar sets-folder-sidebar">
-                    <div className="sidebar-header sets-sidebar-header">
-                        <h3 className="sidebar-title">Sets</h3>
-                    </div>
-
-                    <div className="sets-sidebar-actions">
-                        <button
-                            type="button"
-                            className="btn btn-primary btn-sm"
-                            onClick={() => {
-                                setIsAddingFolder((value) => !value);
-                                setIsAddingSet(false);
-                            }}
-                        >
-                            + Add folder
-                        </button>
-
-                        <button
-                            type="button"
-                            className="btn btn-primary btn-sm"
-                            onClick={() => {
-                                setNewSetFolderId(
-                                    selectedFolderId ?? folders[0]?.id ?? null,
-                                );
-                                setNewSetName("");
-                                setIsAddingSet(true);
-                                setIsAddingFolder(false);
-                            }}
-                        >
-                            + Add set
-                        </button>
-                    </div>
-
-                    {isAddingFolder && (
-                        <div className="sidebar-new-set">
-                            <input
-                                className="input"
-                                type="text"
-                                placeholder="Folder name..."
-                                aria-label="New folder name"
-                                value={newFolderName}
-                                onChange={(event) =>
-                                    setNewFolderName(event.target.value)
-                                }
-                                maxLength={FOLDER_NAME_MAX}
-                                onKeyDown={(event) => {
-                                    if (event.key === "Enter")
-                                        void handleCreateFolder();
-
-                                    if (event.key === "Escape")
-                                        setIsAddingFolder(false);
-                                }}
-                            />
-
-                            <button
-                                type="button"
-                                className="btn btn-primary btn-sm"
-                                onClick={handleCreateFolder}
-                                disabled={isSavingFolder}
-                            >
-                                Add
-                            </button>
-                        </div>
-                    )}
-
-                    <div className="sets-folder-scroll">
-                        {folders.map((folder) => {
-                            const expanded = expandedFolders.has(folder.id);
-
-                            return (
-                                <div
-                                    key={folder.id}
-                                    className="sets-folder-group"
-                                >
-                                    <div className="sets-folder-row">
-                                        <button
-                                            type="button"
-                                            className={`sets-folder-heading ${
-                                                selectedFolderId === folder.id
-                                                    ? "sets-folder-heading--active"
-                                                    : ""
-                                            }`}
-                                            onClick={() => {
-                                                selectFolder(folder.id);
-                                                toggleFolder(folder.id);
-                                            }}
-                                        >
-                                            <span
-                                                className="sets-folder-label"
-                                                title={folder.name}
-                                            >
-                                                <span className="sets-folder-arrow">
-                                                    {expanded ? "▾" : "▸"}
-                                                </span>
-
-                                                <span className="sets-folder-name">
-                                                    {folder.name}
-                                                </span>
-                                            </span>
-                                        </button>
-
-                                        <button
-                                            type="button"
-                                            className="sets-folder-action"
-                                            title={`Rename ${folder.name}`}
-                                            aria-label={`Rename ${folder.name}`}
-                                            onClick={() => {
-                                                setRenamingFolder(folder);
-                                                setRenameValue(folder.name);
-                                            }}
-                                        >
-                                            ✎
-                                        </button>
-
-                                        <button
-                                            type="button"
-                                            className="sets-folder-action"
-                                            title={`Delete ${folder.name}`}
-                                            aria-label={`Delete ${folder.name}`}
-                                            onClick={() =>
-                                                handleDeleteFolder(folder)
-                                            }
-                                        >
-                                            ×
-                                        </button>
-                                    </div>
-
-                                    {expanded && (
-                                        <ul className="sidebar-list sets-folder-sets">
-                                            {setsInFolder(folder.id).map(
-                                                renderSet,
-                                            )}
-                                        </ul>
-                                    )}
-                                </div>
-                            );
-                        })}
-                    </div>
-                </aside>
+                <SetFolderSidebar
+                    folders={folders}
+                    sets={sets}
+                    selectedFolderId={selectedFolderId}
+                    selectedSetId={selectedSetId}
+                    expandedFolders={expandedFolders}
+                    onCreateFolder={createFolder}
+                    onAddSet={openCreateSet}
+                    onFolderClick={(folderId) => {
+                        selectFolder(folderId);
+                        toggleFolder(folderId);
+                    }}
+                    onRenameFolder={setRenamingFolder}
+                    onDeleteFolder={handleDeleteFolder}
+                    onSelectSet={selectSet}
+                    onDeleteSet={handleDeleteSet}
+                />
 
                 <div className="sets-content">
                     <div className="sets-toolbar">
@@ -939,9 +499,7 @@ export default function Sets() {
                                 onChange={(event) =>
                                     handleMoveSet(
                                         selectedSet.id,
-                                        event.target.value
-                                            ? Number(event.target.value)
-                                            : null,
+                                        Number(event.target.value),
                                     )
                                 }
                             >
@@ -1023,7 +581,6 @@ export default function Sets() {
                             </>
                         )}
 
-                        {/* FIX 3: single sets-export div for download (removed duplicate) */}
                         <div className="sets-export" ref={exportRef}>
                             <button
                                 type="button"
@@ -1065,265 +622,15 @@ export default function Sets() {
                             Select a set from a folder or create a new set.
                         </p>
                     ) : (
-                        <div
-                            className={`set-cards ${
-                                viewMode === "grid"
-                                    ? "set-cards--grid"
-                                    : "set-cards--list"
-                            }`}
-                        >
-                            {sortedCards.map((card) => (
-                                <div
-                                    key={card.id}
-                                    className={`set-card ${
-                                        viewMode === "list"
-                                            ? "set-card--list"
-                                            : ""
-                                    }`}
-                                >
-                                    <button
-                                        type="button"
-                                        className="set-card__delete"
-                                        onClick={() =>
-                                            handleDeleteCard(card.id)
-                                        }
-                                        title="Delete card"
-                                        aria-label={`Delete ${card.term}`}
-                                    >
-                                        ×
-                                    </button>
-
-                                    <strong className="set-card__term">
-                                        {card.term}
-                                    </strong>
-
-                                    <span className="set-card__definition">
-                                        {card.definition}
-                                    </span>
-
-                                    {Object.keys(card.metadata ?? {}).length >
-                                        0 && (
-                                        <div className="set-card__meta">
-                                            {Object.entries(card.metadata).map(
-                                                ([k, v]) => (
-                                                    <span
-                                                        key={k}
-                                                        className="set-card__meta-entry"
-                                                    >
-                                                        {k}: {String(v)}
-                                                    </span>
-                                                ),
-                                            )}
-                                        </div>
-                                    )}
-
-                                    {editingMetaCardId === card.id ? (
-                                        <div className="set-card__meta-form">
-                                            <input
-                                                className="input"
-                                                placeholder="Key"
-                                                value={metaKey}
-                                                onChange={(e) =>
-                                                    setMetaKey(e.target.value)
-                                                }
-                                                autoFocus
-                                            />
-                                            <input
-                                                className="input"
-                                                placeholder="Value"
-                                                value={metaValue}
-                                                onChange={(e) =>
-                                                    setMetaValue(e.target.value)
-                                                }
-                                                onKeyDown={(e) => {
-                                                    if (e.key === "Enter")
-                                                        handleSaveCardMeta(
-                                                            card.id,
-                                                        );
-                                                    if (e.key === "Escape")
-                                                        setEditingMetaCardId(
-                                                            null,
-                                                        );
-                                                }}
-                                            />
-                                            <div className="set-card__meta-form-actions">
-                                                <button
-                                                    type="button"
-                                                    className="btn btn-secondary btn-sm"
-                                                    onClick={() =>
-                                                        setEditingMetaCardId(
-                                                            null,
-                                                        )
-                                                    }
-                                                >
-                                                    Cancel
-                                                </button>
-                                                <button
-                                                    type="button"
-                                                    className="btn btn-primary btn-sm"
-                                                    onClick={() =>
-                                                        handleSaveCardMeta(
-                                                            card.id,
-                                                        )
-                                                    }
-                                                >
-                                                    Save
-                                                </button>
-                                            </div>
-                                        </div>
-                                    ) : (
-                                        <button
-                                            type="button"
-                                            className="set-card__meta-add"
-                                            onClick={() => {
-                                                setEditingMetaCardId(card.id);
-                                                setMetaKey("");
-                                                setMetaValue("");
-                                            }}
-                                        >
-                                            + metadata
-                                        </button>
-                                    )}
-                                </div>
-                            ))}
-
-                            {isAdding ? (
-                                <div className="set-card set-card-form">
-                                    <input
-                                        ref={termRef}
-                                        className="input"
-                                        type="text"
-                                        placeholder="Term"
-                                        value={newTerm}
-                                        onChange={(event) =>
-                                            setNewTerm(event.target.value)
-                                        }
-                                        onKeyDown={(event) => {
-                                            if (event.key === "Enter")
-                                                void handleSave();
-                                            if (event.key === "Escape")
-                                                handleCancel();
-                                        }}
-                                    />
-
-                                    <input
-                                        className="input"
-                                        type="text"
-                                        placeholder="Definition"
-                                        value={newDefinition}
-                                        onChange={(event) =>
-                                            setNewDefinition(event.target.value)
-                                        }
-                                        onKeyDown={(event) => {
-                                            if (event.key === "Enter")
-                                                void handleSave();
-                                            if (event.key === "Escape")
-                                                handleCancel();
-                                        }}
-                                    />
-
-                                    {newMetadata.map((field, i) => (
-                                        <div
-                                            key={i}
-                                            className="set-card-form__meta-row"
-                                        >
-                                            <input
-                                                className="input"
-                                                placeholder="Key"
-                                                value={field.key}
-                                                onChange={(e) =>
-                                                    setNewMetadata((prev) =>
-                                                        prev.map((f, j) =>
-                                                            j === i
-                                                                ? {
-                                                                      ...f,
-                                                                      key: e
-                                                                          .target
-                                                                          .value,
-                                                                  }
-                                                                : f,
-                                                        ),
-                                                    )
-                                                }
-                                            />
-                                            <input
-                                                className="input"
-                                                placeholder="Value"
-                                                value={field.value}
-                                                onChange={(e) =>
-                                                    setNewMetadata((prev) =>
-                                                        prev.map((f, j) =>
-                                                            j === i
-                                                                ? {
-                                                                      ...f,
-                                                                      value: e
-                                                                          .target
-                                                                          .value,
-                                                                  }
-                                                                : f,
-                                                        ),
-                                                    )
-                                                }
-                                            />
-                                            <button
-                                                type="button"
-                                                className="set-card-form__meta-remove"
-                                                onClick={() =>
-                                                    setNewMetadata((prev) =>
-                                                        prev.filter(
-                                                            (_, j) => j !== i,
-                                                        ),
-                                                    )
-                                                }
-                                            >
-                                                ×
-                                            </button>
-                                        </div>
-                                    ))}
-
-                                    <button
-                                        type="button"
-                                        className="set-card-form__meta-add"
-                                        onClick={() =>
-                                            setNewMetadata((prev) => [
-                                                ...prev,
-                                                { key: "", value: "" },
-                                            ])
-                                        }
-                                    >
-                                        + Add metadata field
-                                    </button>
-
-                                    <div className="set-card-form__actions">
-                                        <button
-                                            type="button"
-                                            className="btn btn-secondary btn-sm"
-                                            onClick={handleCancel}
-                                            disabled={isSaving}
-                                        >
-                                            Cancel
-                                        </button>
-
-                                        <button
-                                            type="button"
-                                            className="btn btn-primary btn-sm"
-                                            onClick={handleSave}
-                                            disabled={isSaving}
-                                        >
-                                            Save
-                                        </button>
-                                    </div>
-                                </div>
-                            ) : (
-                                <button
-                                    type="button"
-                                    className="set-card set-card--add"
-                                    onClick={() => setIsAdding(true)}
-                                >
-                                    + Add card
-                                </button>
-                            )}
-                        </div>
+                        <SetCardList
+                            cards={sortedCards}
+                            viewMode={viewMode}
+                            isAdding={isAdding}
+                            onIsAddingChange={setIsAdding}
+                            onAddCard={addCard}
+                            onDeleteCard={handleDeleteCard}
+                            onSaveMetadata={saveCardMetadata}
+                        />
                     )}
                 </div>
             </div>
