@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using QuattroLingo.Data;
 using QuattroLingo.Entities;
@@ -66,9 +67,23 @@ namespace QuattroLingo.Repositories
         public async Task<VocabularyCard?> GetCardAsync(int setId, int cardId) =>
             await db.Cards.FirstOrDefaultAsync(c => c.SetId == setId && c.Id == cardId);
 
-        public async Task UpdateCardAsync(VocabularyCard card)
+        public async Task SetCardMetadataAsync(int cardId, string key, JsonElement value)
         {
-            db.Cards.Update(card);
+            if (db.Database.IsRelational())
+            {
+                // Writes only this key, so a stat that CardStats records at the same moment is not overwritten.
+                await db.Database.ExecuteSqlInterpolatedAsync($"""
+                    UPDATE "Cards" SET "Meta" = "Meta" || jsonb_build_object({key}::text, {value.GetRawText()}::jsonb)
+                    WHERE "Id" = {cardId}
+                    """);
+                return;
+            }
+
+            var card = await db.Cards.FindAsync(cardId);
+            if (card is null) return;
+
+            card.Meta.Set(key, value);
+            db.Entry(card).Property(c => c.Meta).IsModified = true;
             await db.SaveChangesAsync();
         }
     }

@@ -98,8 +98,7 @@ namespace QuattroLingo.Services
             var card = await sets.GetCardAsync(setId, cardId)
                 ?? throw new NotFoundException("Card not found.");
             EnsureValidMetadata(key, value);
-            card.Meta.Set(key, value);
-            await sets.UpdateCardAsync(card);
+            await sets.SetCardMetadataAsync(card.Id, key, value);
         }
 
         private static void EnsureValidMetadata(string key, JsonElement value)

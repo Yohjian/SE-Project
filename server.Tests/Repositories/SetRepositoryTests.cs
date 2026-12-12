@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using QuattroLingo.Data;
 using QuattroLingo.Entities;
@@ -190,6 +191,31 @@ namespace QuattroLingo.Tests.Repositories
         public async Task DeleteCardAsync_UnknownCard_DoesNothing()
         {
             await _repository.DeleteCardAsync(999);
+
+            Assert.Equal(2, await _db.Cards.CountAsync());
+        }
+
+        [Fact]
+        public async Task SetCardMetadataAsync_SetsTheKeyAndKeepsTheOthers()
+        {
+            var cat = await _db.Cards.SingleAsync(c => c.Term == "cat");
+            cat.Meta.Set("times_played", 3);
+            _db.Entry(cat).Property(c => c.Meta).IsModified = true;
+            await _db.SaveChangesAsync();
+            _db.ChangeTracker.Clear();
+
+            await _repository.SetCardMetadataAsync(cat.Id, "note", JsonDocument.Parse("\"hello\"").RootElement);
+
+            _db.ChangeTracker.Clear();
+            var stored = await _db.Cards.SingleAsync(c => c.Id == cat.Id);
+            Assert.Equal("hello", stored.Meta.Get<string>("note"));
+            Assert.Equal(3, stored.Meta.Get<int>("times_played"));
+        }
+
+        [Fact]
+        public async Task SetCardMetadataAsync_UnknownCard_DoesNothing()
+        {
+            await _repository.SetCardMetadataAsync(999, "note", JsonDocument.Parse("1").RootElement);
 
             Assert.Equal(2, await _db.Cards.CountAsync());
         }

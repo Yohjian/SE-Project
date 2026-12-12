@@ -71,8 +71,11 @@ namespace QuattroLingo.Tests.Services
             public Task<VocabularyCard?> GetCardAsync(int setId, int cardId) =>
                 Task.FromResult(Cards.FirstOrDefault(c => c.SetId == setId && c.Id == cardId));
 
-            public Task UpdateCardAsync(VocabularyCard card) =>
-                Task.CompletedTask;
+            public Task SetCardMetadataAsync(int cardId, string key, JsonElement value)
+            {
+                Cards.Single(c => c.Id == cardId).Meta.Set(key, value);
+                return Task.CompletedTask;
+            }
 
         }
 
@@ -396,6 +399,38 @@ namespace QuattroLingo.Tests.Services
                 () => _service.SetCardMetadataAsync("user-1", setId, cardId, key, Json(json)));
 
             Assert.Equal(4, _repo.Cards.Single().Meta.Get<int>(key));
+        }
+
+        [Fact]
+        public async Task SetCardMetadata_ChangingOneKey_KeepsTheOtherKeys()
+        {
+            var (setId, cardId) = await CardAsync();
+            await _service.SetCardMetadataAsync("user-1", setId, cardId, "note", Json("\"tricky\""));
+            await _service.SetCardMetadataAsync("user-1", setId, cardId, "times_played", Json("7"));
+
+            await _service.SetCardMetadataAsync("user-1", setId, cardId, "note", Json("\"easy now\""));
+
+            var meta = _repo.Cards.Single().Meta;
+            Assert.Equal("easy now", meta.Get<string>("note"));
+            Assert.Equal(7, meta.Get<int>("times_played"));
+        }
+
+        [Fact]
+        public async Task SetCardMetadata_UnknownCard_ThrowsNotFound()
+        {
+            var (setId, _) = await CardAsync();
+
+            await Assert.ThrowsAsync<NotFoundException>(
+                () => _service.SetCardMetadataAsync("user-1", setId, 999, "note", Json("\"x\"")));
+        }
+
+        [Fact]
+        public async Task SetCardMetadata_SetOwnedBySomeoneElse_ThrowsNotFound()
+        {
+            var (setId, cardId) = await CardAsync();
+
+            await Assert.ThrowsAsync<NotFoundException>(
+                () => _service.SetCardMetadataAsync("user-2", setId, cardId, "note", Json("\"x\"")));
         }
 
         [Fact]

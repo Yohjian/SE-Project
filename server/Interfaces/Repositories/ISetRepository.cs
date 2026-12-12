@@ -1,3 +1,4 @@
+using System.Text.Json;
 using QuattroLingo.Entities;
 using QuattroLingo.Repositories;
 
@@ -23,6 +24,6 @@ namespace QuattroLingo.Interfaces.Repositories
 
         Task<VocabularyCard?> GetCardAsync(int setId, int cardId);
 
-        Task UpdateCardAsync(VocabularyCard card);
+        Task SetCardMetadataAsync(int cardId, string key, JsonElement value);
     }
 }
