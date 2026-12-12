@@ -4,6 +4,7 @@ import axios from "axios";
 import { roomApi, RoomStatus } from "../api/rooms";
 import { getErrorMessages } from "../api/auth";
 import { savePlayerSession } from "../api/player_session";
+import { DISPLAY_NAME_MAX } from "../utils/limits";
 import "../styles/rooms.css";
 
 export default function JoinRoom() {
@@ -131,7 +132,7 @@ export default function JoinRoom() {
                                     onChange={(e) =>
                                         setDisplayName(e.target.value)
                                     }
-                                    maxLength={30}
+                                    maxLength={DISPLAY_NAME_MAX}
                                 />
                             </div>
 

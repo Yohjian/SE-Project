@@ -5,6 +5,7 @@ import { getErrorMessages } from "../api/auth";
 import { cardApi, setApi, setFolderApi } from "../api/client";
 import type { CardResponse, SetFolder, SetSummary } from "../api/types";
 import { useNotification } from "../components/notification";
+import { FOLDER_NAME_MAX, SET_NAME_MAX } from "../utils/limits";
 
 import "../styles/sets.css";
 import "../styles/tree.css";
@@ -637,7 +638,7 @@ export default function Sets() {
                                     onChange={(event) =>
                                         setNewSetName(event.target.value)
                                     }
-                                    maxLength={100}
+                                    maxLength={SET_NAME_MAX}
                                     disabled={isSavingSet}
                                 />
 
@@ -736,7 +737,7 @@ export default function Sets() {
                                         setRenameValue(event.target.value)
                                     }
                                     placeholder="Folder name"
-                                    maxLength={100}
+                                    maxLength={FOLDER_NAME_MAX}
                                     disabled={isRenamingFolder}
                                     onKeyDown={(event) => {
                                         if (
@@ -822,6 +823,7 @@ export default function Sets() {
                                 onChange={(event) =>
                                     setNewFolderName(event.target.value)
                                 }
+                                maxLength={FOLDER_NAME_MAX}
                                 onKeyDown={(event) => {
                                     if (event.key === "Enter")
                                         void handleCreateFolder();

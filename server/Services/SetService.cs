@@ -13,7 +13,6 @@ namespace QuattroLingo.Services
     {
         private const string SetNotFound = "Set not found.";
         private const string FolderNotFound = "Folder not found.";
-        private const int FolderNameMax = 100;
 
         public async Task<List<SetSummary>> GetAllAsync(string userId)
         {
@@ -177,8 +176,8 @@ namespace QuattroLingo.Services
         {
             var name = value?.Trim() ?? "";
 
-            if (name.Length == 0 || name.Length > FolderNameMax)
-                throw new ValidationException($"Folder name must contain 1 to {FolderNameMax} characters.");
+            if (name.Length == 0 || name.Length > Limits.FolderNameMax)
+                throw new ValidationException($"Folder name must contain 1 to {Limits.FolderNameMax} characters.");
 
             if (string.Equals(name, "Basic", StringComparison.OrdinalIgnoreCase))
                 throw new ValidationException("Basic is a reserved folder name.");
