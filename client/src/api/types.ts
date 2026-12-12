@@ -96,12 +96,12 @@ export interface PracticeFilters {
     difficulty?: number;
 }
 
-export interface PracticeAnswerOptionResponse {
+interface PracticeAnswerOptionResponse {
     id: number;
     text: string;
 }
 
-export interface PracticeQuestionResponse {
+interface PracticeQuestionResponse {
     id: number;
     text: string;
     orderIndex: number;
