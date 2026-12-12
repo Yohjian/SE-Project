@@ -108,12 +108,13 @@ namespace QuattroLingo.Tests.Services
             public Task DeleteFolderAsync(int folderId)
             {
                 Folders.RemoveAll(f => f.Id == folderId);
-                foreach (var set in Sets.Where(s => s.FolderId == folderId))
-                    set.FolderId = null;
+                var setIds = Sets.Where(s => s.FolderId == folderId).Select(s => s.Id).ToHashSet();
+                Sets.RemoveAll(s => setIds.Contains(s.Id));
+                Cards.RemoveAll(c => setIds.Contains(c.SetId));
                 return Task.CompletedTask;
             }
 
-            public Task MoveSetAsync(int setId, int? folderId)
+            public Task MoveSetAsync(int setId, int folderId)
             {
                 Sets.Single(s => s.Id == setId).FolderId = folderId;
                 return Task.CompletedTask;

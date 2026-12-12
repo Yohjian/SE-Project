@@ -30,6 +30,6 @@ namespace QuattroLingo.Interfaces.Services
 
         Task DeleteFolderAsync(string userId, int folderId);
 
-        Task MoveSetAsync(string userId, int setId, int? folderId);
+        Task MoveSetAsync(string userId, int setId, int folderId);
     }
 }

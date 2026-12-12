@@ -9,7 +9,7 @@ namespace QuattroLingo.Entities
         public string UserId { set; get; } = string.Empty;
         public DateTime CreatedAt { set; get; }
 
-        public int? FolderId { get; set; }
+        public int FolderId { get; set; }
         public SetFolder? Folder { get; set; }
 
         public ICollection<VocabularyCard> Cards { get; set; } = [];

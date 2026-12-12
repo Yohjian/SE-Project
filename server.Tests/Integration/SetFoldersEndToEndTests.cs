@@ -43,8 +43,11 @@ namespace QuattroLingo.Tests.Integration
         private static async Task<List<FolderResult>> GetFoldersAsync(HttpClient client) =>
             (await client.GetFromJsonAsync<List<FolderResult>>("/api/set-folders"))!;
 
+        private static async Task<List<SetResult>> GetSetsAsync(HttpClient client) =>
+            (await client.GetFromJsonAsync<List<SetResult>>("/api/sets"))!;
+
         private static async Task<int?> FolderOfSetAsync(HttpClient client, int setId) =>
-            (await client.GetFromJsonAsync<List<SetResult>>("/api/sets"))!.Single(s => s.Id == setId).FolderId;
+            (await GetSetsAsync(client)).Single(s => s.Id == setId).FolderId;
 
         private static void AssertProblem(HttpResponseMessage response, HttpStatusCode status)
         {
@@ -199,17 +202,19 @@ namespace QuattroLingo.Tests.Integration
         }
 
         [Fact]
-        public async Task DeleteFolder_OwnFolder_RemovesItAndLeavesItsSetsWithoutAFolder()
+        public async Task DeleteFolder_OwnFolder_DeletesItAndOnlyItsSets()
         {
             var client = await LoggedInClientAsync();
             var folder = await CreateFolderAsync(client, "Verbs");
-            var setId = await CreateSetAsync(client, folder.Id);
+            var other = await CreateFolderAsync(client, "Nouns");
+            await CreateSetAsync(client, folder.Id);
+            var keptSetId = await CreateSetAsync(client, other.Id);
 
             var response = await client.DeleteAsync($"/api/set-folders/{folder.Id}");
 
             Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
-            Assert.Empty(await GetFoldersAsync(client));
-            Assert.Null(await FolderOfSetAsync(client, setId));
+            Assert.Equal([other], await GetFoldersAsync(client));
+            Assert.Equal([keptSetId], (await GetSetsAsync(client)).Select(s => s.Id));
         }
 
         [Fact]
@@ -225,20 +230,30 @@ namespace QuattroLingo.Tests.Integration
         }
 
         [Fact]
-        public async Task MoveSet_ToOwnFolderAndBackToNone_UpdatesTheSet()
+        public async Task MoveSet_ToOwnFolder_UpdatesTheSet()
         {
             var client = await LoggedInClientAsync();
             var from = await CreateFolderAsync(client, "From");
             var to = await CreateFolderAsync(client, "To");
             var setId = await CreateSetAsync(client, from.Id);
 
-            var moved = await client.PutAsJsonAsync($"/api/sets/{setId}/folder", new { folderId = to.Id });
-            Assert.Equal(HttpStatusCode.NoContent, moved.StatusCode);
-            Assert.Equal(to.Id, await FolderOfSetAsync(client, setId));
+            var response = await client.PutAsJsonAsync($"/api/sets/{setId}/folder", new { folderId = to.Id });
 
-            var cleared = await client.PutAsJsonAsync($"/api/sets/{setId}/folder", new { folderId = (int?)null });
-            Assert.Equal(HttpStatusCode.NoContent, cleared.StatusCode);
-            Assert.Null(await FolderOfSetAsync(client, setId));
+            Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+            Assert.Equal(to.Id, await FolderOfSetAsync(client, setId));
+        }
+
+        [Fact]
+        public async Task MoveSet_WithoutAFolder_Returns400AndLeavesTheSetInPlace()
+        {
+            var client = await LoggedInClientAsync();
+            var folder = await CreateFolderAsync(client, "Verbs");
+            var setId = await CreateSetAsync(client, folder.Id);
+
+            var response = await client.PutAsJsonAsync($"/api/sets/{setId}/folder", new { folderId = (int?)null });
+
+            Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+            Assert.Equal(folder.Id, await FolderOfSetAsync(client, setId));
         }
 
         [Fact]

@@ -40,6 +40,6 @@ namespace QuattroLingo.Interfaces.Repositories
 
         Task DeleteFolderAsync(int folderId);
 
-        Task MoveSetAsync(int setId, int? folderId);
+        Task MoveSetAsync(int setId, int folderId);
     }
 }

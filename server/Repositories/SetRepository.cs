@@ -124,7 +124,7 @@ namespace QuattroLingo.Repositories
 
         public async Task DeleteFolderAsync(int folderId)
         {
-            // Loading the sets lets EF clear their FolderId on providers without the SetNull FK (EF InMemory).
+            // Loading the sets lets EF delete them on providers without the cascading FK (EF InMemory).
             var folder = await db.SetFolders
                 .Include(f => f.Sets)
                 .FirstOrDefaultAsync(f => f.Id == folderId);
@@ -134,7 +134,7 @@ namespace QuattroLingo.Repositories
             await db.SaveChangesAsync();
         }
 
-        public async Task MoveSetAsync(int setId, int? folderId)
+        public async Task MoveSetAsync(int setId, int folderId)
         {
             var set = await db.Sets.FindAsync(setId);
             if (set is null) return;

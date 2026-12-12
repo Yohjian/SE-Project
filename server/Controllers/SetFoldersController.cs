@@ -33,7 +33,7 @@ namespace QuattroLingo.Controllers
         [HttpPut("/api/sets/{setId:int}/folder")]
         public async Task<IActionResult> MoveSet(int setId, [FromBody] MoveSetRequest request)
         {
-            await setService.MoveSetAsync(User.GetUserId(), setId, request.FolderId);
+            await setService.MoveSetAsync(User.GetUserId(), setId, request.FolderId!.Value);
             return NoContent();
         }
     }

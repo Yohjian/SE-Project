@@ -6,7 +6,7 @@ namespace QuattroLingo.Tests.Data
     public class AppDbContextModelTests
     {
         [Fact]
-        public void SetFolderSets_DeletingAFolderLeavesItsSetsWithoutAFolder()
+        public void SetFolderSets_EverySetNeedsAFolderAndIsDeletedWithIt()
         {
             using var db = TestDb.Create();
 
@@ -14,7 +14,8 @@ namespace QuattroLingo.Tests.Data
                 .GetForeignKeys()
                 .Single(fk => fk.PrincipalEntityType.ClrType == typeof(SetFolder));
 
-            Assert.Equal(DeleteBehavior.SetNull, foreignKey.DeleteBehavior);
+            Assert.Equal(DeleteBehavior.Cascade, foreignKey.DeleteBehavior);
+            Assert.True(foreignKey.IsRequired);
             Assert.Equal(nameof(VocabularySet.FolderId), foreignKey.Properties.Single().Name);
         }
     }

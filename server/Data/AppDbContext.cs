@@ -90,7 +90,7 @@ namespace QuattroLingo.Data
                 e.HasMany(f => f.Sets)
                     .WithOne(s => s.Folder)
                     .HasForeignKey(s => s.FolderId)
-                    .OnDelete(DeleteBehavior.SetNull);
+                    .OnDelete(DeleteBehavior.Cascade);
             });
 
             builder.Entity<Room>()

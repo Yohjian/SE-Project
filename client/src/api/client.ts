@@ -79,7 +79,7 @@ export const setApi = {
 
     delete: (setId: number) => client.delete(`/sets/${setId}`),
 
-    moveToFolder: (setId: number, folderId: number | null) =>
+    moveToFolder: (setId: number, folderId: number) =>
         client.put(`/sets/${setId}/folder`, { folderId }),
 };
 

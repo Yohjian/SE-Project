@@ -163,11 +163,10 @@ namespace QuattroLingo.Services
             await sets.DeleteFolderAsync(folderId);
         }
 
-        public async Task MoveSetAsync(string userId, int setId, int? folderId)
+        public async Task MoveSetAsync(string userId, int setId, int folderId)
         {
             await EnsureOwnedAsync(userId, setId);
-            if (folderId.HasValue)
-                await EnsureFolderOwnedAsync(userId, folderId.Value);
+            await EnsureFolderOwnedAsync(userId, folderId);
 
             await sets.MoveSetAsync(setId, folderId);
         }
