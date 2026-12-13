@@ -39,9 +39,6 @@ namespace QuattroLingo.Tests.Services
             public Task<int> CountByOwnerAsync(string ownerId) =>
                 Task.FromResult(Quizzes.Count(q => q.OwnerId == ownerId));
 
-            public Task<int> CountQuestionsAsync(int quizId) =>
-                Task.FromResult(Quizzes.FirstOrDefault(q => q.Id == quizId)?.Questions.Count ?? 0);
-
             public Task<bool> OwnsAllCardsAsync(string userId, IEnumerable<int> cardIds) =>
                 Task.FromResult(true);
 
@@ -66,36 +63,6 @@ namespace QuattroLingo.Tests.Services
                 Quizzes.Remove(quiz);
                 return Task.CompletedTask;
             }
-
-            public Task<Question?> GetQuestionByIdAsync(int questionId) =>
-                Task.FromResult(
-                    Quizzes
-                        .SelectMany(q => q.Questions)
-                        .FirstOrDefault(q => q.Id == questionId)
-                );
-
-            public Task<AnswerOption?> GetAnswerOptionByIdAsync(int answerOptionId) =>
-                Task.FromResult(
-                    Quizzes
-                        .SelectMany(q => q.Questions)
-                        .SelectMany(q => q.AnswerOptions)
-                        .FirstOrDefault(a => a.Id == answerOptionId)
-                );
-
-            public Task AddQuestionAsync(Question question) =>
-                Task.CompletedTask;
-
-            public Task DeleteQuestionAsync(Question question) =>
-                Task.CompletedTask;
-
-            public Task AddAnswerOptionAsync(AnswerOption answerOption) =>
-                Task.CompletedTask;
-
-            public Task DeleteAnswerOptionAsync(AnswerOption answerOption) =>
-                Task.CompletedTask;
-
-            public Task SaveChangesAsync() =>
-                Task.CompletedTask;
         }
 
         private readonly FakeQuizRepository _repo = new();

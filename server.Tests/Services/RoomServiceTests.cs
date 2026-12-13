@@ -307,7 +307,7 @@ namespace QuattroLingo.Tests.Services
         public async Task JoinRoom_NameTooLong_ThrowsValidation()
         {
             var (service, _) = ServiceWithRoom(WaitingRoom());
-            var name = new string('x', RoomService.MaxDisplayNameLength + 1);
+            var name = new string('x', Limits.DisplayNameMax + 1);
 
             await Assert.ThrowsAsync<ValidationException>(() => service.JoinRoomAsync(
                 new JoinRoom { JoinCode = "123456", DisplayName = name }));

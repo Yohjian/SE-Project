@@ -1,6 +1,5 @@
 import type { CardResponse, QuestionRequest } from "../api/types";
-
-export const MAX_GENERATED_QUESTIONS = 50;
+import { QUESTIONS_PER_QUIZ } from "./limits";
 
 function shuffleArray<T>(array: T[]): T[] {
     const shuffled = [...array];
@@ -20,7 +19,7 @@ export function generateQuestions(cards: CardResponse[]): QuestionRequest[] {
     );
 
     // Sample the questions; distractors still come from all valid cards.
-    const selected = shuffleArray(validCards).slice(0, MAX_GENERATED_QUESTIONS);
+    const selected = shuffleArray(validCards).slice(0, QUESTIONS_PER_QUIZ);
 
     return selected.map((card, index) => {
         const correctAnswer = card.definition.trim();

@@ -21,5 +21,15 @@ namespace QuattroLingo.Interfaces.Services
         Task DeleteSetAsync(string userId, int setId);
 
         Task SetCardMetadataAsync(string userId, int setId, int cardId, string key, JsonElement value);
+
+        Task<List<FolderResponse>> GetFoldersAsync(string userId);
+
+        Task<FolderResponse> CreateFolderAsync(string userId, string? name);
+
+        Task<FolderResponse> RenameFolderAsync(string userId, int folderId, string? name);
+
+        Task DeleteFolderAsync(string userId, int folderId);
+
+        Task MoveSetAsync(string userId, int setId, int folderId);
     }
 }

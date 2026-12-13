@@ -6,6 +6,8 @@ namespace QuattroLingo.Data
 {
     public static class PracticeDataSeeder
     {
+        public const string SeedUserName = "practice-seed";
+
         public static async Task SeedAsync(AppDbContext db)
         {
             string[] languages =
@@ -51,13 +53,13 @@ namespace QuattroLingo.Data
 
 
             var seedOwner = await db.Users
-                .FirstOrDefaultAsync(u => u.UserName == "practice-seed");
+                .FirstOrDefaultAsync(u => u.UserName == SeedUserName);
 
             if (seedOwner == null)
             {
                 seedOwner = new ApplicationUser
                 {
-                    UserName = "practice-seed",
+                    UserName = SeedUserName,
                     DisplayName = "QuattroLingo",
                     EmailConfirmed = true
                 };

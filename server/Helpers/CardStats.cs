@@ -5,6 +5,9 @@ namespace QuattroLingo.Helpers
 {
     public static class CardStats
     {
+        public static readonly IReadOnlySet<string> CounterKeys =
+            new HashSet<string> { "times_played", "times_correct", "times_wrong" };
+
         public static async Task RecordAnswerAsync(AppDbContext db, int cardId, bool isCorrect, DateTimeOffset at)
         {
             var counter = isCorrect ? "times_correct" : "times_wrong";

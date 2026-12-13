@@ -22,20 +22,6 @@
   letter-spacing: 0.05em;
 }
 
-.sidebar-add-btn {
-  width: 28px;
-  height: 28px;
-  border: none;
-  border-radius: var(--radius-md);
-  background: none;
-  color: var(--color-primary);
-  font-size: 1.25rem;
-  font-weight: 700;
-  line-height: 1;
-  cursor: pointer;
-}
-.sidebar-add-btn:hover { background: var(--color-primary-soft); }
-
 .sidebar-list {
   list-style: none;
   display: flex;
@@ -104,8 +90,7 @@
 }
 
 .sidebar-item-name:focus-visible,
-.sidebar-item-delete:focus-visible,
-.sidebar-add-btn:focus-visible {
+.sidebar-item-delete:focus-visible {
   outline: 2px solid var(--color-primary);
   outline-offset: -2px;
 }

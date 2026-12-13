@@ -281,11 +281,15 @@ namespace QuattroLingo.Tests.Services
                     request, TestUserId));
         }
 
-        [Fact]
-        public async Task CheckAnswer_InaccessibleQuiz_ThrowsNotFound()
+        [Theory]
+        [InlineData(3)]
+        [InlineData(4)]
+        [InlineData(6)]
+        [InlineData(7)]
+        public async Task CheckAnswer_InaccessibleQuiz_ThrowsNotFound(int quizId)
         {
             var request = new PracticeAnswerRequest(
-                4, 40, 401);
+                quizId, quizId * 10, quizId * 100 + 1);
 
             await Assert.ThrowsAsync<NotFoundException>(
                 () => _service.CheckAnswerAsync(

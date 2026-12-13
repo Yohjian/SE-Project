@@ -15,7 +15,6 @@ namespace QuattroLingo.Services
 {
     public class RoomService : IRoomService
     {
-        public const int MaxDisplayNameLength = 30;
         public const int MaxParticipants = 50;
 
         private const int JoinCodeLength = 6;
@@ -102,10 +101,10 @@ namespace QuattroLingo.Services
                 throw new ValidationException("Display name is required.");
             }
 
-            if (name.Length > MaxDisplayNameLength)
+            if (name.Length > Limits.DisplayNameMax)
             {
                 throw new ValidationException(
-                    $"Display name can be at most {MaxDisplayNameLength} characters.");
+                    $"Display name can be at most {Limits.DisplayNameMax} characters.");
             }
 
             var room = await _roomRepository.GetByJoinCodeAsync(code)

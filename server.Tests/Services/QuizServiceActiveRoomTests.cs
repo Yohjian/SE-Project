@@ -47,34 +47,5 @@ namespace QuattroLingo.Tests.Services
             await Assert.ThrowsAsync<ForbiddenException>(
                 () => new QuizService(repo).DeleteAsync("someone-else", 1));
         }
-
-        [Fact]
-        public async Task DeleteQuestion_QuizWithActiveRoom_ThrowsConflict()
-        {
-            var repo = Substitute.For<IQuizRepository>();
-            var quiz = OwnedQuiz();
-            var question = new Question { Id = 5, QuizId = 1, Quiz = quiz, Text = "Q" };
-            repo.GetQuestionByIdAsync(5).Returns(question);
-            repo.HasActiveRoomAsync(1).Returns(true);
-
-            await Assert.ThrowsAsync<ConflictException>(
-                () => new QuizService(repo).DeleteQuestionAsync("user-1", 5));
-
-            await repo.DidNotReceive().DeleteQuestionAsync(Arg.Any<Question>());
-        }
-
-        [Fact]
-        public async Task DeleteAnswerOption_QuizWithActiveRoom_ThrowsConflict()
-        {
-            var repo = Substitute.For<IQuizRepository>();
-            var quiz = OwnedQuiz();
-            var question = new Question { Id = 5, QuizId = 1, Quiz = quiz, Text = "Q" };
-            var option = new AnswerOption { Id = 9, QuestionId = 5, Question = question, Text = "A" };
-            repo.GetAnswerOptionByIdAsync(9).Returns(option);
-            repo.HasActiveRoomAsync(1).Returns(true);
-
-            await Assert.ThrowsAsync<ConflictException>(
-                () => new QuizService(repo).DeleteAnswerOptionAsync("user-1", 9));
-        }
     }
 }
