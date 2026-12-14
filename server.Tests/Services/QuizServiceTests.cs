@@ -11,10 +11,8 @@ namespace QuattroLingo.Tests.Services
     {
         private class FakeQuizRepository : IQuizRepository
         {
-            public Task<List<Quiz>> GetPublicAsync()
-            {
-                return Task.FromResult(new List<Quiz>());
-            }
+            public Task<List<Quiz>> GetPublicAsync() =>
+                Task.FromResult(Quizzes.Where(q => q.IsPublic).ToList());
 
             public readonly List<Quiz> Quizzes = [];
             private int _nextQuizId = 1;
@@ -439,6 +437,139 @@ namespace QuattroLingo.Tests.Services
 
             Assert.False(char.IsHighSurrogate(copy.Title[^1]));
             Assert.True(copy.Title.Length <= Limits.QuizTitleMax);
+        }
+
+
+
+        [Fact]
+        public async Task GetMyQuizzes_UserWithQuizzes_ReturnsOnlyThatUsersQuizzes()
+        {
+            await _service.CreateAsync("user-1", new CreateQuizRequest("Quiz A", null, [ValidQuestion()]));
+            await _service.CreateAsync("user-1", new CreateQuizRequest("Quiz B", null, [ValidQuestion()]));
+            await _service.CreateAsync("user-2", new CreateQuizRequest("Other", null, [ValidQuestion()]));
+
+            var result = await _service.GetMyQuizzesAsync("user-1");
+
+            Assert.Equal(2, result.Count);
+            Assert.DoesNotContain(result, q => q.Title == "Other");
+        }
+
+        [Fact]
+        public async Task GetMyQuizzes_UserWithNoQuizzes_ReturnsEmptyList()
+        {
+            var result = await _service.GetMyQuizzesAsync("nobody");
+
+            Assert.Empty(result);
+        }
+
+
+
+        [Fact]
+        public async Task GetPublicQuizzes_ReturnsOnlyPublicQuizzes()
+        {
+            var publicId = await PublicQuizAsync("Public One");
+            await _service.CreateAsync("user-1", new CreateQuizRequest("Private One", null, [ValidQuestion()]));
+
+            var result = await _service.GetPublicQuizzesAsync();
+
+            var quiz = Assert.Single(result);
+            Assert.Equal(publicId, quiz.Id);
+        }
+
+        [Fact]
+        public async Task GetPublicQuizzes_NonePublic_ReturnsEmptyList()
+        {
+            await _service.CreateAsync("user-1", new CreateQuizRequest("Private", null, [ValidQuestion()]));
+
+            var result = await _service.GetPublicQuizzesAsync();
+
+            Assert.Empty(result);
+        }
+
+
+
+        [Fact]
+        public async Task GetPublicQuizById_PublicQuiz_ReturnsQuiz()
+        {
+            var id = await PublicQuizAsync("Public Quiz");
+
+            var result = await _service.GetPublicQuizByIdAsync(id);
+
+            Assert.Equal(id, result.Id);
+            Assert.Equal("Public Quiz", result.Title);
+        }
+
+        [Fact]
+        public async Task GetPublicQuizById_PrivateQuiz_ThrowsNotFound()
+        {
+            var created = await _service.CreateAsync(
+                "user-1", new CreateQuizRequest("Private Quiz", null, [ValidQuestion()]));
+
+            await Assert.ThrowsAsync<NotFoundException>(() =>
+                _service.GetPublicQuizByIdAsync(created.Id));
+        }
+
+        [Fact]
+        public async Task GetPublicQuizById_NonexistentQuiz_ThrowsNotFound()
+        {
+            await Assert.ThrowsAsync<NotFoundException>(() =>
+                _service.GetPublicQuizByIdAsync(999));
+        }
+
+
+
+        [Fact]
+        public async Task GetById_OwnQuiz_ReturnsQuiz()
+        {
+            var created = await _service.CreateAsync(
+                "user-1", new CreateQuizRequest("My Quiz", null, [ValidQuestion()]));
+
+            var result = await _service.GetByIdAsync("user-1", created.Id);
+
+            Assert.Equal(created.Id, result.Id);
+            Assert.Equal("My Quiz", result.Title);
+        }
+
+        [Fact]
+        public async Task GetById_SomeoneElsesQuiz_ThrowsForbidden()
+        {
+            var created = await _service.CreateAsync(
+                "user-1", new CreateQuizRequest("Not Mine", null, [ValidQuestion()]));
+
+            await Assert.ThrowsAsync<ForbiddenException>(() =>
+                _service.GetByIdAsync("user-2", created.Id));
+        }
+
+
+
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public async Task UpdateVisibility_OwnQuiz_SetsToRequestedVisibility(bool isPublic)
+        {
+            var created = await _service.CreateAsync(
+                "user-1", new CreateQuizRequest("Quiz", null, [ValidQuestion()]));
+
+            var result = await _service.UpdateVisibilityAsync("user-1", created.Id, isPublic);
+
+            Assert.Equal(isPublic, result.IsPublic);
+        }
+
+        [Fact]
+        public async Task UpdateVisibility_SomeoneElsesQuiz_ThrowsForbidden()
+        {
+            var created = await _service.CreateAsync(
+                "user-1", new CreateQuizRequest("Quiz", null, [ValidQuestion()]));
+
+            await Assert.ThrowsAsync<ForbiddenException>(() =>
+                _service.UpdateVisibilityAsync("user-2", created.Id, true));
+        }
+
+        [Fact]
+        public async Task UpdateVisibility_NonexistentQuiz_ThrowsNotFound()
+        {
+            await Assert.ThrowsAsync<NotFoundException>(() =>
+                _service.UpdateVisibilityAsync("user-1", 999, true));
         }
     }
 }
