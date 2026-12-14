@@ -240,6 +240,70 @@ namespace QuattroLingo.Tests.Controllers
 
 
 
+        [Fact]
+        public async Task UpdateVisibility_Host_ReturnsOkWithUpdatedRoom()
+        {
+            var updated = MakeRoom();
+            _rooms.UpdateVisibilityAsync("ABC123", Visibility.Private, UserId).Returns(updated);
+
+            var ok = Assert.IsType<OkObjectResult>(
+                await _controller.UpdateVisibility("ABC123", new UpdateRoomVisibility(Visibility.Private)));
+
+            Assert.Same(updated, ok.Value);
+        }
+
+        [Fact]
+        public async Task UpdateVisibility_Host_PassesCodeVisibilityAndUserIdToService()
+        {
+            _rooms.UpdateVisibilityAsync("ABC123", Visibility.Public, UserId).Returns(MakeRoom());
+
+            await _controller.UpdateVisibility("ABC123", new UpdateRoomVisibility(Visibility.Public));
+
+            await _rooms.Received(1).UpdateVisibilityAsync("ABC123", Visibility.Public, UserId);
+        }
+
+        [Fact]
+        public async Task UpdateVisibility_TokenWithoutUserId_ThrowsUnauthorizedAndCallsNoService()
+        {
+            _controller.WithUser(userId: null);
+
+            await Assert.ThrowsAsync<UnauthorizedException>(
+                () => _controller.UpdateVisibility("ABC123", new UpdateRoomVisibility(Visibility.Private)));
+            await _rooms.DidNotReceiveWithAnyArgs().UpdateVisibilityAsync(default!, default, default!);
+        }
+
+        [Fact]
+        public async Task UpdateVisibility_NotTheHost_LetsForbiddenBubbleToMiddleware()
+        {
+            _rooms.UpdateVisibilityAsync("ABC123", Arg.Any<Visibility>(), UserId)
+                .ThrowsAsync(new ForbiddenException("Only the host can update the room visibility."));
+
+            await Assert.ThrowsAsync<ForbiddenException>(
+                () => _controller.UpdateVisibility("ABC123", new UpdateRoomVisibility(Visibility.Public)));
+        }
+
+        [Fact]
+        public async Task UpdateVisibility_RoomNotWaiting_LetsConflictBubbleToMiddleware()
+        {
+            _rooms.UpdateVisibilityAsync("ABC123", Arg.Any<Visibility>(), UserId)
+                .ThrowsAsync(new ConflictException("Room visibility can only be changed while waiting."));
+
+            await Assert.ThrowsAsync<ConflictException>(
+                () => _controller.UpdateVisibility("ABC123", new UpdateRoomVisibility(Visibility.Public)));
+        }
+
+        [Fact]
+        public async Task UpdateVisibility_UnknownRoom_LetsNotFoundBubbleToMiddleware()
+        {
+            _rooms.UpdateVisibilityAsync("ZZZ999", Arg.Any<Visibility>(), UserId)
+                .ThrowsAsync(new NotFoundException("Room not found."));
+
+            await Assert.ThrowsAsync<NotFoundException>(
+                () => _controller.UpdateVisibility("ZZZ999", new UpdateRoomVisibility(Visibility.Public)));
+        }
+
+
+
         [Theory]
         [InlineData(nameof(RoomController.CreateRoom), "POST", "api/rooms")]
         [InlineData(nameof(RoomController.GetPublicRooms), "GET", "api/rooms/public")]
@@ -248,6 +312,7 @@ namespace QuattroLingo.Tests.Controllers
         [InlineData(nameof(RoomController.CancelRoom), "POST", "api/rooms/{code}/cancel")]
         [InlineData(nameof(RoomController.JoinRoom), "POST", "api/rooms/join")]
         [InlineData(nameof(RoomController.DeleteRoom), "DELETE", "api/rooms/{code}")]
+        [InlineData(nameof(RoomController.UpdateVisibility), "PATCH", "api/rooms/{code}/visibility")]
         public void RouteAttributes_EachAction_MapToExpectedVerbAndRoute(string action, string verb, string route)
         {
             Assert.Equal((verb, route), ControllerTestHelpers.RouteOf<RoomController>(action));
@@ -261,6 +326,7 @@ namespace QuattroLingo.Tests.Controllers
         [InlineData(nameof(RoomController.CancelRoom), true)]
         [InlineData(nameof(RoomController.JoinRoom), false)]   // guests join without an account
         [InlineData(nameof(RoomController.DeleteRoom), true)]
+        [InlineData(nameof(RoomController.UpdateVisibility), true)]
         public void AuthorizeAttributes_EachAction_RequireLoginOnlyWhereExpected(string action, bool requiresLogin)
         {
             Assert.Equal(requiresLogin, ControllerTestHelpers.RequiresAuthorization<RoomController>(action));
