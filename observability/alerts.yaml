@@ -1,3 +1,4 @@
+
 groups:
   - name: quattrolingo-alerts
     rules:
@@ -28,3 +29,35 @@ groups:
         annotations:
           summary: "High HTTP request latency"
           description: "The 95th percentile of request duration exceeds 1 second."
+
+      - alert: BackendUnavailable
+        expr: |
+          probe_success{job="quattrolingo-health",check="liveness"} == 0
+        for: 30s
+        labels:
+          severity: critical
+        annotations:
+          summary: "Backend unavailable"
+          description: "The backend liveness check is failing."
+
+      - alert: BackendNotReady
+        expr: |
+          (probe_success{job="quattrolingo-health",check="readiness"} == 0)
+          and on(job)
+          (probe_success{job="quattrolingo-health",check="liveness"} == 1)
+        for: 30s
+        labels:
+          severity: critical
+        annotations:
+          summary: "Backend not ready"
+          description: "The backend is alive but its readiness check is failing."
+
+      - alert: HealthMonitoringUnavailable
+        expr: |
+          up{job="quattrolingo-health"} == 0
+        for: 30s
+        labels:
+          severity: warning
+        annotations:
+          summary: "Health monitoring unavailable"
+          description: "Prometheus cannot retrieve health probe metrics."
