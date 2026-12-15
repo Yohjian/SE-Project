@@ -1,6 +1,4 @@
-
 using System.Text.Json;
-using Microsoft.EntityFrameworkCore;
 using QuattroLingo.Data;
 using QuattroLingo.DTOs.Request;
 using QuattroLingo.Entities;
@@ -240,6 +238,26 @@ namespace QuattroLingo.Tests.Services
             Assert.Equal(101, result.CorrectAnswerOptionId);
         }
 
+        [Theory]
+        [InlineData(101, "times_correct")]
+        [InlineData(102, "times_wrong")]
+        public async Task CheckAnswer_QuestionLinkedToCard_RecordsTheAnswerOnTheCard(
+            int answerOptionId, string counter)
+        {
+            var card = new VocabularyCard { Term = "obuolys", Definition = "apple", SetId = 1 };
+            _context.Cards.Add(card);
+            (await _context.Questions.FindAsync(10))!.CardId = card.Id;
+            await _context.SaveChangesAsync();
+            _context.ChangeTracker.Clear();
+
+            await _service.CheckAnswerAsync(new PracticeAnswerRequest(1, 10, answerOptionId), TestUserId);
+
+            _context.ChangeTracker.Clear();
+            var meta = (await _context.Cards.FindAsync(card.Id))!.Meta;
+            Assert.Equal(1, meta.Get<int>("times_played"));
+            Assert.Equal(1, meta.Get<int>(counter));
+        }
+
         [Fact]
         public async Task CheckAnswer_AnswerFromAnotherQuestion_ThrowsValidation()
         {
@@ -262,11 +280,15 @@ namespace QuattroLingo.Tests.Services
                     request, TestUserId));
         }
 
-        [Fact]
-        public async Task CheckAnswer_InaccessibleQuiz_ThrowsNotFound()
+        [Theory]
+        [InlineData(3)]
+        [InlineData(4)]
+        [InlineData(6)]
+        [InlineData(7)]
+        public async Task CheckAnswer_InaccessibleQuiz_ThrowsNotFound(int quizId)
         {
             var request = new PracticeAnswerRequest(
-                4, 40, 401);
+                quizId, quizId * 10, quizId * 100 + 1);
 
             await Assert.ThrowsAsync<NotFoundException>(
                 () => _service.CheckAnswerAsync(
@@ -284,6 +306,70 @@ namespace QuattroLingo.Tests.Services
 
             Assert.True(result.IsCorrect);
             Assert.Equal(501, result.CorrectAnswerOptionId);
+        }
+
+        [Fact]
+        public async Task CheckAnswer_QuestionWithNoCorrectAnswer_ThrowsValidation()
+        {
+            // Corrupt the question so it has no correct answer option.
+            var question = await _context.Questions.FindAsync(10);
+            foreach (var option in _context.AnswerOptions.Where(a => a.QuestionId == 10))
+                option.IsCorrect = false;
+            await _context.SaveChangesAsync();
+            _context.ChangeTracker.Clear();
+
+            var request = new PracticeAnswerRequest(1, 10, 101);
+
+            await Assert.ThrowsAsync<ValidationException>(
+                () => _service.CheckAnswerAsync(request, TestUserId));
+        }
+
+
+
+        [Fact]
+        public async Task GetFilters_NoLanguagesOrCategories_ReturnsBothAsEmptyLists()
+        {
+            var result = await _service.GetFiltersAsync();
+
+            Assert.Empty(result.Languages);
+            Assert.Empty(result.Categories);
+        }
+
+        [Fact]
+        public async Task GetFilters_WithLanguagesAndCategories_ReturnsAllSortedByName()
+        {
+            _context.Languages.AddRange(
+                new QuattroLingo.Entities.Language { Name = "Spanish" },
+                new QuattroLingo.Entities.Language { Name = "English" });
+            _context.Categories.AddRange(
+                new QuattroLingo.Entities.Category { Name = "Science" },
+                new QuattroLingo.Entities.Category { Name = "Animals" });
+            await _context.SaveChangesAsync();
+            _context.ChangeTracker.Clear();
+
+            var result = await _service.GetFiltersAsync();
+
+            Assert.Equal(2, result.Languages.Count);
+            Assert.Equal("English", result.Languages[0].Name);
+            Assert.Equal("Spanish", result.Languages[1].Name);
+
+            Assert.Equal(2, result.Categories.Count);
+            Assert.Equal("Animals", result.Categories[0].Name);
+            Assert.Equal("Science", result.Categories[1].Name);
+        }
+
+        [Fact]
+        public async Task GetFilters_ReturnsIdAndNameForEachEntry()
+        {
+            _context.Languages.Add(new QuattroLingo.Entities.Language { Id = 99, Name = "French" });
+            await _context.SaveChangesAsync();
+            _context.ChangeTracker.Clear();
+
+            var result = await _service.GetFiltersAsync();
+
+            var lang = Assert.Single(result.Languages);
+            Assert.Equal(99, lang.Id);
+            Assert.Equal("French", lang.Name);
         }
 
         public void Dispose()

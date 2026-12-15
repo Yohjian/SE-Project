@@ -1,5 +1,7 @@
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
+using QuattroLingo.Data;
 using Microsoft.Extensions.Time.Testing;
 using NSubstitute;
 using QuattroLingo.DTOs.Response.Game;
@@ -95,14 +97,40 @@ namespace QuattroLingo.Tests.Services
             public GameOptions Options { get; } = new();
             public GameService Service { get; }
             public string[] Players { get; }
+            public RoomEntity Room { get; }
             private Dictionary<string, string> Tokens { get; } = [];
 
+            public string DbName { get; } = Guid.NewGuid().ToString();
+
+            private DbContextOptions<AppDbContext> DbOptions =>
+                new DbContextOptionsBuilder<AppDbContext>().UseInMemoryDatabase(DbName).Options;
+
+            public Metadata ReadCardMeta()
+            {
+                using var db = new AppDbContext(DbOptions);
+                return db.Cards.AsNoTracking().Single(c => c.Id == CardId).Meta;
+            }
+
+            public int? CardId { get; }
+
             // Participant ids are 1, 2, ... in the order of `players`.
-            public Harness(string[] players, int questionCount)
+            public Harness(string[] players, int questionCount, bool withCard = false)
             {
                 Players = players;
 
-                var room = new RoomEntity
+                if (withCard)
+                {
+                    using var db = new AppDbContext(DbOptions);
+                    var card = new VocabularyCard { Term = "hund", Definition = "dog", SetId = 1 };
+                    card.Meta.Set("times_played", 2);
+                    card.Meta.Set("times_correct", 1);
+                    card.Meta.Set("times_wrong", 1);
+                    db.Cards.Add(card);
+                    db.SaveChanges();
+                    CardId = card.Id;
+                }
+
+                var room = Room = new RoomEntity
                 {
                     Id = 1,
                     QuizId = 1,
@@ -136,7 +164,8 @@ namespace QuattroLingo.Tests.Services
                         Text = $"Question {i}",
                         TimeLimitSeconds = 10,
                         Points = 100,
-                        OrderIndex = i
+                        OrderIndex = i,
+                        CardId = CardId
                     };
                     for (var k = 1; k <= 3; k++)
                     {
@@ -158,6 +187,7 @@ namespace QuattroLingo.Tests.Services
                 var services = new ServiceCollection();
                 services.AddSingleton(Rooms);
                 services.AddSingleton(quizzes);
+                services.AddDbContext<AppDbContext>(o => o.UseInMemoryDatabase(DbName));
 
                 Service = new GameService(
                     services.BuildServiceProvider().GetRequiredService<IServiceScopeFactory>(),
@@ -181,6 +211,19 @@ namespace QuattroLingo.Tests.Services
                 Time.Advance(Options.CountdownDelay);
                 await Notifier.WaitForAsync("QuestionStarted:0");
             }
+
+            public async Task PlayOneQuestionGameToTheEndAsync()
+            {
+                await StartAndOpenFirstQuestionAsync();
+                foreach (var name in Players) await Service.SubmitAnswerAsync($"c-{name}", 0, Correct(0));
+                await Notifier.WaitForAsync("ScoreUpdated");
+                Time.Advance(Options.ReviewDelay);
+                await Notifier.WaitForAsync("GameFinished");
+                Room.Status = RoomStatus.Finished;
+            }
+
+            public int TimesRemovedFromRoom(string connectionId) =>
+                Notifier.Events.Count(e => e == $"RemoveFromRoom:{connectionId}");
         }
 
 
@@ -453,6 +496,53 @@ namespace QuattroLingo.Tests.Services
         }
 
         [Fact]
+        public async Task SubmitAnswer_CorrectOnCardQuestion_SavesCardStats()
+        {
+            var h = new Harness(["Anna", "Bob"], 1, withCard: true);
+            await h.StartAndOpenFirstQuestionAsync();
+
+            await h.Service.SubmitAnswerAsync("c-Anna", 0, Harness.Correct(0));
+
+            var meta = h.ReadCardMeta();
+            Assert.Equal(3, meta.Get<int>("times_played"));
+            Assert.Equal(2, meta.Get<int>("times_correct"));
+            Assert.Equal(1, meta.Get<int>("times_wrong"));
+            Assert.Equal(h.Time.GetUtcNow().ToString("yyyy-MM-dd"), meta.Get<string>("last_played"));
+        }
+
+        [Fact]
+        public async Task SubmitAnswer_WrongOnCardQuestion_SavesCardStats()
+        {
+            var h = new Harness(["Anna", "Bob"], 1, withCard: true);
+            await h.StartAndOpenFirstQuestionAsync();
+
+            await h.Service.SubmitAnswerAsync("c-Anna", 0, Harness.Wrong(0));
+
+            var meta = h.ReadCardMeta();
+            Assert.Equal(3, meta.Get<int>("times_played"));
+            Assert.Equal(1, meta.Get<int>("times_correct"));
+            Assert.Equal(2, meta.Get<int>("times_wrong"));
+        }
+
+        [Fact]
+        public async Task SubmitAnswer_CardDeletedDuringGame_StillAcceptsTheAnswer()
+        {
+            var h = new Harness(["Anna", "Bob"], 1, withCard: true);
+            await h.StartAndOpenFirstQuestionAsync();
+            using (var db = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>()
+                .UseInMemoryDatabase(h.DbName).Options))
+            {
+                db.Cards.Remove(db.Cards.Single());
+                db.SaveChanges();
+            }
+
+            await h.Service.SubmitAnswerAsync("c-Anna", 0, Harness.Correct(0));
+
+            await Assert.ThrowsAsync<ConflictException>(
+                () => h.Service.SubmitAnswerAsync("c-Anna", 0, Harness.Wrong(0)));
+        }
+
+        [Fact]
         public async Task SubmitAnswer_InvalidOption_ThrowsValidation()
         {
             var h = new Harness(["Anna", "Bob"], 1);
@@ -598,6 +688,67 @@ namespace QuattroLingo.Tests.Services
 
             Assert.DoesNotContain("GameCancelled", h.Notifier.Events);
             await h.Rooms.DidNotReceive().RemoveParticipantAsync(Arg.Any<int>());
+        }
+
+        [Fact]
+        public async Task Restart_FinishedGame_ResetsTheRoomAndTakesConnectionsOutOfTheGroup()
+        {
+            var h = new Harness(["Anna"], 1);
+            await h.PlayOneQuestionGameToTheEndAsync();
+
+            await h.Service.RestartRoomAsync(Harness.Code, "host-1");
+
+            await h.Rooms.Received(1).ResetRoomAsync(1);
+            Assert.Equal(1, h.TimesRemovedFromRoom("c-host"));
+            Assert.Equal(1, h.TimesRemovedFromRoom("c-Anna"));
+        }
+
+        [Fact]
+        public async Task Restart_ByNonHost_ThrowsForbidden()
+        {
+            var h = new Harness(["Anna"], 1);
+            await h.PlayOneQuestionGameToTheEndAsync();
+
+            await Assert.ThrowsAsync<ForbiddenException>(
+                () => h.Service.RestartRoomAsync(Harness.Code, "someone-else"));
+        }
+
+        [Fact]
+        public async Task Restart_GameInProgress_ThrowsConflict()
+        {
+            var h = new Harness(["Anna"], 1);
+            await h.StartAndOpenFirstQuestionAsync();
+            h.Room.Status = RoomStatus.InProgress;
+
+            await Assert.ThrowsAsync<ConflictException>(
+                () => h.Service.RestartRoomAsync(Harness.Code, "host-1"));
+            await h.Rooms.DidNotReceive().ResetRoomAsync(Arg.Any<int>());
+        }
+
+        [Fact]
+        public async Task CancelRoom_TakesConnectionsOutOfTheGroup()
+        {
+            var h = new Harness(["Anna"], 1);
+            await h.JoinHost();
+            await h.JoinPlayer("Anna");
+
+            await h.Service.CancelRoomAsync(Harness.Code, "host-1");
+
+            Assert.Equal(1, h.TimesRemovedFromRoom("c-host"));
+            Assert.Equal(1, h.TimesRemovedFromRoom("c-Anna"));
+        }
+
+        [Fact]
+        public async Task Cleanup_DroppingAFinishedGame_TakesConnectionsOutOfTheGroup()
+        {
+            var h = new Harness(["Anna"], 1);
+            await h.PlayOneQuestionGameToTheEndAsync();
+
+            h.Time.Advance(h.Options.FinishedRetention + TimeSpan.FromSeconds(1));
+            await h.Service.CleanupAsync();
+
+            Assert.Equal(1, h.TimesRemovedFromRoom("c-host"));
+            Assert.Equal(1, h.TimesRemovedFromRoom("c-Anna"));
         }
     }
 }

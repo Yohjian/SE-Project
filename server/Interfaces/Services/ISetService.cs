@@ -8,13 +8,11 @@ namespace QuattroLingo.Interfaces.Services
     {
         Task<List<SetSummary>> GetAllAsync(string userId);
 
-        Task<SetContents> GetAsync(string userId, int setId);
-
         Task<SetSummary> CreateAsync(string userId, string name, int folderId);
 
         Task<CardResponse> AddCardAsync(string userId, int setId, string term, string definition, Dictionary<string, JsonElement>? metadata = null);
 
-        Task<List<CardResponse>> GetCardsAsync(string userId, int setId, string? sortBy = null, bool sortAsc = true);
+        Task<List<CardResponse>> GetCardsAsync(string userId, int setId);
 
         Task<DownloadFile> DownloadSetAsync(string userId, int setId, FileType ft);
 
@@ -22,8 +20,16 @@ namespace QuattroLingo.Interfaces.Services
 
         Task DeleteSetAsync(string userId, int setId);
 
-        Task SetSetMetadataAsync(string userId, int setId, string key, JsonElement value);
-
         Task SetCardMetadataAsync(string userId, int setId, int cardId, string key, JsonElement value);
+
+        Task<List<FolderResponse>> GetFoldersAsync(string userId);
+
+        Task<FolderResponse> CreateFolderAsync(string userId, string? name);
+
+        Task<FolderResponse> RenameFolderAsync(string userId, int folderId, string? name);
+
+        Task DeleteFolderAsync(string userId, int folderId);
+
+        Task MoveSetAsync(string userId, int setId, int folderId);
     }
 }

@@ -1,12 +1,10 @@
-using System.IdentityModel.Tokens.Jwt;
-using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using QuattroLingo.DTOs.Request;
 using QuattroLingo.DTOs.Response;
 using QuattroLingo.Enums;
-using QuattroLingo.Exceptions;
+using QuattroLingo.Extensions;
 using QuattroLingo.Interfaces.Services;
-using QuattroLingo.DTOs.Request;
 
 namespace QuattroLingo.Controllers
 {
@@ -15,62 +13,47 @@ namespace QuattroLingo.Controllers
     [Route("api/sets")]
     public class SetsController(ISetService setService) : ControllerBase
     {
-        private string UserId =>
-            User.FindFirstValue(JwtRegisteredClaimNames.Sub)
-            ?? throw new UnauthorizedException("User id is missing from the token.");
-
         [HttpGet]
         public async Task<IActionResult> GetAllSets() =>
-            Ok(await setService.GetAllAsync(UserId));
-
-        [HttpGet("{setId}")]
-        public async Task<IActionResult> GetSet(int setId) =>
-            Ok(await setService.GetAsync(UserId, setId));
+            Ok(await setService.GetAllAsync(User.GetUserId()));
 
         [HttpPost]
         public async Task<IActionResult> AddSet([FromBody] DTOs.Request.CreateSet request) =>
-            Ok(await setService.CreateAsync(UserId, request.Name, request.FolderId!.Value));
+            Ok(await setService.CreateAsync(User.GetUserId(), request.Name, request.FolderId!.Value));
 
         [HttpDelete("{setId}")]
         public async Task<IActionResult> DeleteSet(int setId)
         {
-            await setService.DeleteSetAsync(UserId, setId);
+            await setService.DeleteSetAsync(User.GetUserId(), setId);
             return NoContent();
         }
 
         [HttpDelete("{setId}/cards/{cardId}")]
         public async Task<IActionResult> DeleteCard(int setId, int cardId)
         {
-            await setService.DeleteCardAsync(UserId, setId, cardId);
+            await setService.DeleteCardAsync(User.GetUserId(), setId, cardId);
             return NoContent();
         }
 
         [HttpPost("{setId}/cards")]
         public async Task<IActionResult> AddCard(int setId, [FromBody] DTOs.Request.CreateCard request) =>
-            Ok(await setService.AddCardAsync(UserId, setId, request.Term, request.Definition, request.Metadata));
+            Ok(await setService.AddCardAsync(User.GetUserId(), setId, request.Term, request.Definition, request.Metadata));
 
         [HttpGet("{setId}/cards")]
-        public async Task<IActionResult> GetCards(int setId, [FromQuery] string? sortBy, [FromQuery] bool sortAsc = true) =>
-            Ok(await setService.GetCardsAsync(UserId, setId, sortBy, sortAsc));
+        public async Task<IActionResult> GetCards(int setId) =>
+            Ok(await setService.GetCardsAsync(User.GetUserId(), setId));
 
         [HttpGet("{setId}/download/{fileType}")]
         public async Task<IActionResult> DownloadSet(int setId, FileType fileType)
         {
-            DownloadFile download = await setService.DownloadSetAsync(UserId, setId, fileType);
+            DownloadFile download = await setService.DownloadSetAsync(User.GetUserId(), setId, fileType);
             return File(download.Content, download.ContentType, download.FileName);
-        }
-
-        [HttpPatch("{setId}/metadata")]
-        public async Task<IActionResult> SetSetMetadata(int setId, [FromBody] MetadataEntryRequest request)
-        {
-            await setService.SetSetMetadataAsync(UserId, setId, request.Key, request.Value);
-            return NoContent();
         }
 
         [HttpPatch("{setId}/cards/{cardId}/metadata")]
         public async Task<IActionResult> SetCardMetadata(int setId, int cardId, [FromBody] MetadataEntryRequest request)
         {
-            await setService.SetCardMetadataAsync(UserId, setId, cardId, request.Key, request.Value);
+            await setService.SetCardMetadataAsync(User.GetUserId(), setId, cardId, request.Key, request.Value);
             return NoContent();
         }
     }

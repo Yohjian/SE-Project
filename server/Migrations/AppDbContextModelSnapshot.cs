@@ -17,7 +17,7 @@ namespace QuattroLingo.Migrations
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasAnnotation("ProductVersion", "10.0.0")
+                .HasAnnotation("ProductVersion", "10.0.4")
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
@@ -537,7 +537,7 @@ namespace QuattroLingo.Migrations
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
 
-                    b.Property<int?>("FolderId")
+                    b.Property<int>("FolderId")
                         .HasColumnType("integer");
 
                     b.Property<string>("Meta")
@@ -716,7 +716,8 @@ namespace QuattroLingo.Migrations
                     b.HasOne("QuattroLingo.Entities.SetFolder", "Folder")
                         .WithMany("Sets")
                         .HasForeignKey("FolderId")
-                        .OnDelete(DeleteBehavior.SetNull);
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
 
                     b.Navigation("Folder");
                 });

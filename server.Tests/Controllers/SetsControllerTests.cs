@@ -1,4 +1,5 @@
 using System.Text;
+using System.Text.Json;
 using Microsoft.AspNetCore.Mvc;
 using NSubstitute;
 using NSubstitute.ExceptionExtensions;
@@ -40,25 +41,6 @@ namespace QuattroLingo.Tests.Controllers
         }
 
 
-
-        [Fact]
-        public async Task GetSet_OwnSet_ReturnsOkWithSetContents()
-        {
-            var contents = new SetContents(4, "My Set", [new CardResponse(1, "labas", "hello", [])]);
-            _sets.GetAsync(UserId, 4).Returns(contents);
-
-            var ok = Assert.IsType<OkObjectResult>(await _controller.GetSet(4));
-
-            Assert.Same(contents, ok.Value);
-        }
-
-        [Fact]
-        public async Task GetSet_ServiceThrowsNotFound_LetsExceptionBubbleToMiddleware()
-        {
-            _sets.GetAsync(UserId, 4).ThrowsAsync(new NotFoundException("Set not found."));
-
-            await Assert.ThrowsAsync<NotFoundException>(() => _controller.GetSet(4));
-        }
 
 
 
@@ -154,9 +136,9 @@ namespace QuattroLingo.Tests.Controllers
         public async Task GetCards_OwnSet_ReturnsOkWithCards()
         {
             var cards = new List<CardResponse> { new(1, "labas", "hello", []), new(2, "ačiū", "thanks", []) };
-            _sets.GetCardsAsync(UserId, 4, null, true).Returns(cards);
+            _sets.GetCardsAsync(UserId, 4).Returns(cards);
 
-            var ok = Assert.IsType<OkObjectResult>(await _controller.GetCards(4, null, true));
+            var ok = Assert.IsType<OkObjectResult>(await _controller.GetCards(4));
 
             Assert.Same(cards, ok.Value);
         }
@@ -190,31 +172,6 @@ namespace QuattroLingo.Tests.Controllers
 
 
 
-        public static TheoryData<string, Func<SetsController, Task<IActionResult>>> EveryAction => new()
-        {
-            { nameof(SetsController.GetAllSets), c => c.GetAllSets() },
-            { nameof(SetsController.GetSet), c => c.GetSet(4) },
-            { nameof(SetsController.AddSet), c => c.AddSet(new CreateSet("New Set", 1)) },
-            { nameof(SetsController.DeleteSet), c => c.DeleteSet(4) },
-            { nameof(SetsController.DeleteCard), c => c.DeleteCard(4, 9) },
-            { nameof(SetsController.AddCard), c => c.AddCard(4, new CreateCard("labas", "hello")) },
-            { nameof(SetsController.GetCards), c => c.GetCards(4, null, true) },
-            { nameof(SetsController.DownloadSet), c => c.DownloadSet(4, FileType.Csv) }
-        };
-
-        [Theory]
-        [MemberData(nameof(EveryAction))]
-        public async Task AnyAction_TokenWithoutUserId_ThrowsUnauthorizedAndCallsNoService(
-            string action, Func<SetsController, Task<IActionResult>> call)
-        {
-            _controller.WithUser(userId: null);
-
-            await Assert.ThrowsAsync<UnauthorizedException>(() => call(_controller));
-            Assert.False(_sets.ReceivedCalls().Any(), $"{action} called the service without a user id.");
-        }
-
-
-
         [Fact]
         public async Task DeleteSet_SomeoneElsesSet_LetsNotFoundBubbleToMiddleware()
         {
@@ -236,7 +193,7 @@ namespace QuattroLingo.Tests.Controllers
         {
             _sets.GetCardsAsync(UserId, 4).ThrowsAsync(new NotFoundException("Set not found."));
 
-            await Assert.ThrowsAsync<NotFoundException>(() => _controller.GetCards(4, null, true));
+            await Assert.ThrowsAsync<NotFoundException>(() => _controller.GetCards(4));
         }
 
         [Fact]
@@ -249,15 +206,83 @@ namespace QuattroLingo.Tests.Controllers
 
 
 
+        [Fact]
+        public async Task SetCardMetadata_ValidRequest_ReturnsNoContent()
+        {
+            var value = JsonDocument.Parse("42").RootElement;
+
+            Assert.IsType<NoContentResult>(
+                await _controller.SetCardMetadata(4, 9, new MetadataEntryRequest("score", value)));
+        }
+
+        [Fact]
+        public async Task SetCardMetadata_ValidRequest_PassesAllArgsToService()
+        {
+            var value = JsonDocument.Parse("\"gold\"").RootElement;
+
+            await _controller.SetCardMetadata(4, 9, new MetadataEntryRequest("badge", value));
+
+            await _sets.Received(1).SetCardMetadataAsync(UserId, 4, 9, "badge", value);
+        }
+
+        [Fact]
+        public async Task SetCardMetadata_CardNotFound_LetsNotFoundBubbleToMiddleware()
+        {
+            var value = JsonDocument.Parse("1").RootElement;
+            _sets.SetCardMetadataAsync(UserId, 4, 999, Arg.Any<string>(), Arg.Any<JsonElement>())
+                .ThrowsAsync(new NotFoundException("Card not found."));
+
+            await Assert.ThrowsAsync<NotFoundException>(
+                () => _controller.SetCardMetadata(4, 999, new MetadataEntryRequest("score", value)));
+        }
+
+        [Fact]
+        public async Task SetCardMetadata_SetOwnedBySomeoneElse_LetsForbiddenBubbleToMiddleware()
+        {
+            var value = JsonDocument.Parse("1").RootElement;
+            _sets.SetCardMetadataAsync(UserId, 4, 9, Arg.Any<string>(), Arg.Any<JsonElement>())
+                .ThrowsAsync(new ForbiddenException("Not your set."));
+
+            await Assert.ThrowsAsync<ForbiddenException>(
+                () => _controller.SetCardMetadata(4, 9, new MetadataEntryRequest("score", value)));
+        }
+
+
+
+        public static TheoryData<string, Func<SetsController, Task<IActionResult>>> EveryAction => new()
+        {
+            { nameof(SetsController.GetAllSets), c => c.GetAllSets() },
+            { nameof(SetsController.AddSet), c => c.AddSet(new CreateSet("New Set", 1)) },
+            { nameof(SetsController.DeleteSet), c => c.DeleteSet(4) },
+            { nameof(SetsController.DeleteCard), c => c.DeleteCard(4, 9) },
+            { nameof(SetsController.AddCard), c => c.AddCard(4, new CreateCard("labas", "hello")) },
+            { nameof(SetsController.GetCards), c => c.GetCards(4) },
+            { nameof(SetsController.DownloadSet), c => c.DownloadSet(4, FileType.Csv) },
+            { nameof(SetsController.SetCardMetadata), c => c.SetCardMetadata(4, 9, new MetadataEntryRequest("score", JsonDocument.Parse("1").RootElement)) }
+        };
+
+        [Theory]
+        [MemberData(nameof(EveryAction))]
+        public async Task AnyAction_TokenWithoutUserId_ThrowsUnauthorizedAndCallsNoService(
+            string action, Func<SetsController, Task<IActionResult>> call)
+        {
+            _controller.WithUser(userId: null);
+
+            await Assert.ThrowsAsync<UnauthorizedException>(() => call(_controller));
+            Assert.False(_sets.ReceivedCalls().Any(), $"{action} called the service without a user id.");
+        }
+
+
+
         [Theory]
         [InlineData(nameof(SetsController.GetAllSets), "GET", "api/sets")]
-        [InlineData(nameof(SetsController.GetSet), "GET", "api/sets/{setId}")]
         [InlineData(nameof(SetsController.AddSet), "POST", "api/sets")]
         [InlineData(nameof(SetsController.DeleteSet), "DELETE", "api/sets/{setId}")]
         [InlineData(nameof(SetsController.DeleteCard), "DELETE", "api/sets/{setId}/cards/{cardId}")]
         [InlineData(nameof(SetsController.AddCard), "POST", "api/sets/{setId}/cards")]
         [InlineData(nameof(SetsController.GetCards), "GET", "api/sets/{setId}/cards")]
         [InlineData(nameof(SetsController.DownloadSet), "GET", "api/sets/{setId}/download/{fileType}")]
+        [InlineData(nameof(SetsController.SetCardMetadata), "PATCH", "api/sets/{setId}/cards/{cardId}/metadata")]
         public void RouteAttributes_EachAction_MapToExpectedVerbAndRoute(string action, string verb, string route)
         {
             Assert.Equal((verb, route), ControllerTestHelpers.RouteOf<SetsController>(action));
@@ -265,13 +290,13 @@ namespace QuattroLingo.Tests.Controllers
 
         [Theory]
         [InlineData(nameof(SetsController.GetAllSets))]
-        [InlineData(nameof(SetsController.GetSet))]
         [InlineData(nameof(SetsController.AddSet))]
         [InlineData(nameof(SetsController.DeleteSet))]
         [InlineData(nameof(SetsController.DeleteCard))]
         [InlineData(nameof(SetsController.AddCard))]
         [InlineData(nameof(SetsController.GetCards))]
         [InlineData(nameof(SetsController.DownloadSet))]
+        [InlineData(nameof(SetsController.SetCardMetadata))]
         public void AuthorizeAttributes_EachAction_RequireLogin(string action)
         {
             Assert.True(ControllerTestHelpers.RequiresAuthorization<SetsController>(action));

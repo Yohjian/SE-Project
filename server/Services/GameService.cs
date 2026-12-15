@@ -218,6 +218,10 @@ namespace QuattroLingo.Services
                 throw new ForbiddenException("The host does not play.");
             }
 
+            int? cardId;
+            bool isCorrect;
+            DateTimeOffset answeredAt;
+
             using (await game.LockAsync())
             {
                 if (!game.Players.ContainsKey(playerId))
@@ -251,30 +255,31 @@ namespace QuattroLingo.Services
                     ? Score.FromAnswerTime(now - game.QuestionStartedAt, question.TimeLimitSeconds, question.Points).Points
                     : 0;
 
-                if (question.CardId.HasValue)
-                {
-                    _ = Task.Run(async () =>
-                    {
-                        using var scope = _scopes.CreateScope();
-                        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-                        var card = await db.Cards.FindAsync(question.CardId.Value);
-                        if (card != null)
-                        {
-                            var isCorrect = option.Id == question.CorrectOptionId;
-                            if (isCorrect)
-                                card.Meta.Set("times_correct", card.Meta.GetOrDefault<int>("times_correct", 0) + 1);
-                            else
-                                card.Meta.Set("times_wrong", card.Meta.GetOrDefault<int>("times_wrong", 0) + 1);
-                            card.Meta.Set("times_played", card.Meta.GetOrDefault<int>("times_played", 0) + 1);
-                            card.Meta.Set("last_played", DateTime.UtcNow.ToString("yyyy-MM-dd"));
-                            await db.SaveChangesAsync();
-                        }
-                    });
-                }
-
                 game.Answers[playerId] = new LiveAnswer(option.Id, now, points);
                 TrySignalAllAnswered(game);
 
+                cardId = question.CardId;
+                isCorrect = option.Id == question.CorrectOptionId;
+                answeredAt = now;
+            }
+
+            if (cardId is { } id)
+            {
+                await RecordCardStatsAsync(id, isCorrect, answeredAt);
+            }
+        }
+
+        private async Task RecordCardStatsAsync(int cardId, bool isCorrect, DateTimeOffset at)
+        {
+            try
+            {
+                using var scope = _scopes.CreateScope();
+                var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+                await CardStats.RecordAnswerAsync(db, cardId, isCorrect, at);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Could not update the stats of card {CardId}.", cardId);
             }
         }
 
@@ -422,7 +427,7 @@ namespace QuattroLingo.Services
             }
 
             await _notifier.GameCancelledAsync(game.JoinCode);
-            RemoveGame(game);
+            await RemoveGameAsync(game);
         }
         public async Task CancelRoomAsync(string joinCode, string hostUserId)
         {
@@ -492,17 +497,7 @@ namespace QuattroLingo.Services
                         }
 
                         await rooms.ResetRoomAsync(room.Id);
-
-                        foreach (var connection in _connections
-                            .Where(c => c.Value.JoinCode == game.JoinCode)
-                            .ToList())
-                        {
-                            await _notifier.RemoveFromRoomAsync(
-                                connection.Key,
-                                game.JoinCode);
-                        }
-
-                        RemoveGame(game);
+                        await RemoveGameAsync(game);
                     }
                 }
                 else
@@ -592,7 +587,7 @@ namespace QuattroLingo.Services
                 }
 
                 if (cancel) await CancelGameAsync(game);
-                else if (drop) RemoveGame(game);
+                else if (drop) await RemoveGameAsync(game);
             }
 
             // Waiting rooms nobody ever opened live only in the database.
@@ -750,13 +745,16 @@ namespace QuattroLingo.Services
             }
         }
 
-        private void RemoveGame(LiveGame game)
+        private async Task RemoveGameAsync(LiveGame game)
         {
             _games.TryRemove(game.JoinCode, out _);
 
             foreach (var connection in _connections.Where(c => c.Value.JoinCode == game.JoinCode).ToList())
             {
-                _connections.TryRemove(connection.Key, out _);
+                if (_connections.TryRemove(connection.Key, out _))
+                {
+                    await _notifier.RemoveFromRoomAsync(connection.Key, game.JoinCode);
+                }
             }
         }
 

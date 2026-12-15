@@ -15,6 +15,7 @@ namespace QuattroLingo.Tests.Services
         {
             public readonly List<VocabularySet> Sets = [];
             public readonly List<VocabularyCard> Cards = [];
+            public readonly List<SetFolder> Folders = [];
             private int _nextSetId = 1;
             private int _nextCardId = 1;
 
@@ -23,6 +24,9 @@ namespace QuattroLingo.Tests.Services
                     .Where(s => s.UserId == userId)
                     .Select(s => new SetListItem(s.Id, s.Name, Cards.Count(c => c.SetId == s.Id), s.CreatedAt))
                     .ToList());
+
+            public Task<int> CountByUserAsync(string userId) =>
+                Task.FromResult(Sets.Count(s => s.UserId == userId));
 
             public Task<VocabularySet?> GetOwnedWithCardsAsync(string userId, int setId)
             {
@@ -71,11 +75,50 @@ namespace QuattroLingo.Tests.Services
             public Task<VocabularyCard?> GetCardAsync(int setId, int cardId) =>
                 Task.FromResult(Cards.FirstOrDefault(c => c.SetId == setId && c.Id == cardId));
 
-            public Task UpdateSetAsync(VocabularySet set) =>
-                Task.CompletedTask;
+            public Task SetCardMetadataAsync(int cardId, string key, JsonElement value)
+            {
+                Cards.Single(c => c.Id == cardId).Meta.Set(key, value);
+                return Task.CompletedTask;
+            }
 
-            public Task UpdateCardAsync(VocabularyCard card) =>
-                Task.CompletedTask;
+            public Task<List<SetFolder>> GetFoldersAsync(string userId) =>
+                Task.FromResult(Folders.Where(f => f.UserId == userId).OrderBy(f => f.Name).ToList());
+
+            public Task<bool> FolderExistsForUserAsync(string userId, int folderId) =>
+                Task.FromResult(Folders.Any(f => f.Id == folderId && f.UserId == userId));
+
+            public Task<bool> FolderNameTakenAsync(string userId, string name, int? excludeFolderId = null) =>
+                Task.FromResult(Folders.Any(f =>
+                    f.UserId == userId && f.Id != excludeFolderId &&
+                    string.Equals(f.Name, name, StringComparison.OrdinalIgnoreCase)));
+
+            public Task<SetFolder> AddFolderAsync(SetFolder folder)
+            {
+                folder.Id = Folders.Count == 0 ? 1 : Folders.Max(f => f.Id) + 1;
+                Folders.Add(folder);
+                return Task.FromResult(folder);
+            }
+
+            public Task RenameFolderAsync(int folderId, string name)
+            {
+                Folders.Single(f => f.Id == folderId).Name = name;
+                return Task.CompletedTask;
+            }
+
+            public Task DeleteFolderAsync(int folderId)
+            {
+                Folders.RemoveAll(f => f.Id == folderId);
+                var setIds = Sets.Where(s => s.FolderId == folderId).Select(s => s.Id).ToHashSet();
+                Sets.RemoveAll(s => setIds.Contains(s.Id));
+                Cards.RemoveAll(c => setIds.Contains(c.SetId));
+                return Task.CompletedTask;
+            }
+
+            public Task MoveSetAsync(int setId, int folderId)
+            {
+                Sets.Single(s => s.Id == setId).FolderId = folderId;
+                return Task.CompletedTask;
+            }
 
         }
 
@@ -84,12 +127,10 @@ namespace QuattroLingo.Tests.Services
 
         public SetServiceTests()
         {
-            var db = TestDb.Create();
-            db.SetFolders.Add(new SetFolder { Id = 1, UserId = "user-1", Name = "Folder" });
-            db.SetFolders.Add(new SetFolder { Id = 2, UserId = "user-2", Name = "Folder" });
-            db.SaveChanges();
+            _repo.Folders.Add(new SetFolder { Id = 1, UserId = "user-1", Name = "Folder" });
+            _repo.Folders.Add(new SetFolder { Id = 2, UserId = "user-2", Name = "Folder" });
 
-            _service = new SetService(_repo, db);
+            _service = new SetService(_repo);
         }
 
         [Fact]
@@ -119,30 +160,21 @@ namespace QuattroLingo.Tests.Services
         }
 
         [Fact]
-        public async Task Get_OwnSet_ReturnsItsCards()
+        public async Task GetCards_OwnSet_ReturnsItsCards()
         {
             var set = await _service.CreateAsync("user-1", "Mine", 1);
             await _service.AddCardAsync("user-1", set.Id, "cat", "kat");
 
-            var contents = await _service.GetAsync("user-1", set.Id);
+            var cards = await _service.GetCardsAsync("user-1", set.Id);
 
-            Assert.Equal("Mine", contents.Name);
-            var card = Assert.Single(contents.Cards);
+            var card = Assert.Single(cards);
             Assert.Equal("cat", card.Term);
         }
 
         [Fact]
-        public async Task Get_SetOwnedBySomeoneElse_ThrowsNotFound()
+        public async Task GetCards_MissingSet_ThrowsNotFound()
         {
-            var set = await _service.CreateAsync("user-1", "Mine", 1);
-
-            await Assert.ThrowsAsync<NotFoundException>(() => _service.GetAsync("user-2", set.Id));
-        }
-
-        [Fact]
-        public async Task Get_MissingSet_ThrowsNotFound()
-        {
-            await Assert.ThrowsAsync<NotFoundException>(() => _service.GetAsync("user-1", 999));
+            await Assert.ThrowsAsync<NotFoundException>(() => _service.GetCardsAsync("user-1", 999));
         }
 
         [Fact]
@@ -350,6 +382,107 @@ namespace QuattroLingo.Tests.Services
             await _service.AddCardAsync("user-1", b.Id, "cat", "kat");
 
             Assert.Equal(2, _repo.Cards.Count);
+        }
+
+        private static JsonElement Json(string raw) => JsonDocument.Parse(raw).RootElement.Clone();
+
+        private async Task<(int SetId, int CardId)> CardAsync()
+        {
+            var set = await _service.CreateAsync("user-1", "Mine", 1);
+            var card = await _service.AddCardAsync("user-1", set.Id, "cat", "kat");
+            return (set.Id, card.Id);
+        }
+
+        [Fact]
+        public async Task AddCard_WithMetadata_StoresIt()
+        {
+            var set = await _service.CreateAsync("user-1", "Mine", 1);
+
+            await _service.AddCardAsync("user-1", set.Id, "cat", "kat",
+                new() { ["note"] = Json("\"tricky\""), ["times_played"] = Json("3") });
+
+            var meta = Assert.Single(_repo.Cards).Meta;
+            Assert.Equal("tricky", meta.Get<string>("note"));
+            Assert.Equal(3, meta.Get<int>("times_played"));
+        }
+
+        [Theory]
+        [InlineData("note", "\"abc\"")]
+        [InlineData("level", "2.5")]
+        [InlineData("difficult", "true")]
+        [InlineData("last_played", "\"yesterday\"")]
+        [InlineData("times_played", "0")]
+        [InlineData("times_correct", "12")]
+        [InlineData("times_wrong", "2147483647")]
+        public async Task SetCardMetadata_AllowedValue_IsStored(string key, string json)
+        {
+            var (setId, cardId) = await CardAsync();
+
+            await _service.SetCardMetadataAsync("user-1", setId, cardId, key, Json(json));
+
+            Assert.Equal(json, _repo.Cards.Single().Meta.Get<JsonElement>(key).GetRawText());
+        }
+
+        [Theory]
+        [InlineData("times_played", "\"abc\"")]
+        [InlineData("times_played", "2.5")]
+        [InlineData("times_correct", "-1")]
+        [InlineData("times_correct", "true")]
+        [InlineData("times_wrong", "null")]
+        [InlineData("times_wrong", "\"5\"")]
+        [InlineData("times_played", "2147483648")]
+        public async Task SetCardMetadata_CounterThatIsNotANonNegativeWholeNumber_ThrowsValidation(string key, string json)
+        {
+            var (setId, cardId) = await CardAsync();
+            await _service.SetCardMetadataAsync("user-1", setId, cardId, key, Json("4"));
+
+            await Assert.ThrowsAsync<ValidationException>(
+                () => _service.SetCardMetadataAsync("user-1", setId, cardId, key, Json(json)));
+
+            Assert.Equal(4, _repo.Cards.Single().Meta.Get<int>(key));
+        }
+
+        [Fact]
+        public async Task SetCardMetadata_ChangingOneKey_KeepsTheOtherKeys()
+        {
+            var (setId, cardId) = await CardAsync();
+            await _service.SetCardMetadataAsync("user-1", setId, cardId, "note", Json("\"tricky\""));
+            await _service.SetCardMetadataAsync("user-1", setId, cardId, "times_played", Json("7"));
+
+            await _service.SetCardMetadataAsync("user-1", setId, cardId, "note", Json("\"easy now\""));
+
+            var meta = _repo.Cards.Single().Meta;
+            Assert.Equal("easy now", meta.Get<string>("note"));
+            Assert.Equal(7, meta.Get<int>("times_played"));
+        }
+
+        [Fact]
+        public async Task SetCardMetadata_UnknownCard_ThrowsNotFound()
+        {
+            var (setId, _) = await CardAsync();
+
+            await Assert.ThrowsAsync<NotFoundException>(
+                () => _service.SetCardMetadataAsync("user-1", setId, 999, "note", Json("\"x\"")));
+        }
+
+        [Fact]
+        public async Task SetCardMetadata_SetOwnedBySomeoneElse_ThrowsNotFound()
+        {
+            var (setId, cardId) = await CardAsync();
+
+            await Assert.ThrowsAsync<NotFoundException>(
+                () => _service.SetCardMetadataAsync("user-2", setId, cardId, "note", Json("\"x\"")));
+        }
+
+        [Fact]
+        public async Task AddCard_WithInvalidCounter_ThrowsValidationAndSavesNothing()
+        {
+            var set = await _service.CreateAsync("user-1", "Mine", 1);
+
+            await Assert.ThrowsAsync<ValidationException>(() => _service.AddCardAsync("user-1", set.Id, "cat", "kat",
+                new() { ["note"] = Json("\"ok\""), ["times_wrong"] = Json("\"abc\"") }));
+
+            Assert.Empty(_repo.Cards);
         }
     }
 }

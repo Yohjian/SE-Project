@@ -16,33 +16,6 @@ namespace QuattroLingo.Interfaces.Services
             int quizId,
             bool isPublic);
         Task DeleteAsync(string userId, int quizId);
-        Task<QuestionResponse> AddQuestionAsync(
-            string userId,
-            int quizId,
-            QuestionRequest request);
-
-        Task<QuestionResponse> UpdateQuestionAsync(
-            string userId,
-            int questionId,
-            QuestionRequest request);
-
-        Task DeleteQuestionAsync(
-            string userId,
-            int questionId);
-
-        Task<AnswerOptionResponse> AddAnswerOptionAsync(
-            string userId,
-            int questionId,
-            AnswerOptionRequest request);
-
-        Task<AnswerOptionResponse> UpdateAnswerOptionAsync(
-            string userId,
-            int answerOptionId,
-            AnswerOptionRequest request);
-
-        Task DeleteAnswerOptionAsync(
-            string userId,
-            int answerOptionId);
 
         Task<List<QuizSummary>> GetPublicQuizzesAsync();
     }

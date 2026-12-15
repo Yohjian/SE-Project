@@ -24,7 +24,7 @@ export interface LeaderboardEntry {
     pointsGained: number;
 }
 
-export interface LiveOption {
+interface LiveOption {
     id: number;
     text: string;
 }

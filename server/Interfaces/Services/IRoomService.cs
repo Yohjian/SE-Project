@@ -1,7 +1,7 @@
 using QuattroLingo.DTOs.Request;
 using QuattroLingo.DTOs.Response;
-using RoomResponse = QuattroLingo.DTOs.Response.Room;
 using QuattroLingo.Enums;
+using RoomResponse = QuattroLingo.DTOs.Response.Room;
 
 namespace QuattroLingo.Interfaces.Services
 {

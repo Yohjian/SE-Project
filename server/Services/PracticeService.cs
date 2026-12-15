@@ -1,28 +1,31 @@
-using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using QuattroLingo.Data;
 using QuattroLingo.DTOs.Request;
 using QuattroLingo.DTOs.Response;
 using QuattroLingo.Entities;
 using QuattroLingo.Exceptions;
+using QuattroLingo.Helpers;
 using QuattroLingo.Interfaces.Services;
 
 namespace QuattroLingo.Services
 {
     public class PracticeService(AppDbContext db) : IPracticeService
     {
+        private IQueryable<Quiz> VisibleQuizzes(string userId) =>
+            db.Quizzes
+                .AsNoTracking()
+                .Where(q =>
+                    q.Kind == QuizKind.Practice &&
+                    (q.OwnerId == userId ||
+                    (q.IsPublic && q.Owner!.UserName == PracticeDataSeeder.SeedUserName)));
+
         public async Task<List<PracticeQuizSummary>> GetQuizzesAsync(
             string userId,
             int? category,
             int? language,
             QuizDifficulty? difficulty)
         {
-            var query = db.Quizzes
-                .AsNoTracking()
-                .Where(q =>
-                q.Kind == QuizKind.Practice &&
-                (q.OwnerId == userId ||
-                (q.IsPublic && q.Owner!.UserName == "practice-seed")));
+            var query = VisibleQuizzes(userId);
 
             if (category.HasValue)
                 query = query.Where(q => q.CategoryId == category.Value);
@@ -48,14 +51,10 @@ namespace QuattroLingo.Services
 
         public async Task<PracticeQuizResponse> GetQuizAsync(int id, string userId)
         {
-            var quiz = await db.Quizzes
-                .AsNoTracking()
+            var quiz = await VisibleQuizzes(userId)
                 .Include(q => q.Questions)
                     .ThenInclude(q => q.AnswerOptions)
-                .FirstOrDefaultAsync(q =>
-                    q.Id == id && q.Kind == QuizKind.Practice &&
-                    (q.OwnerId == userId ||
-                    (q.IsPublic && q.Owner!.UserName == "practice-seed")))
+                .FirstOrDefaultAsync(q => q.Id == id)
                 ?? throw new NotFoundException("Practice quiz not found.");
 
             return new PracticeQuizResponse(
@@ -80,17 +79,12 @@ namespace QuattroLingo.Services
         public async Task<PracticeAnswerResponse> CheckAnswerAsync(
             PracticeAnswerRequest request, string userId)
         {
-            var question = await db.Questions
-                .AsNoTracking()
+            var question = await VisibleQuizzes(userId)
+                .SelectMany(q => q.Questions)
                 .Include(q => q.AnswerOptions)
                 .FirstOrDefaultAsync(q =>
                     q.Id == request.QuestionId &&
-                    q.QuizId == request.QuizId &&
-                    q.Quiz != null &&
-                    q.Quiz.Kind == QuizKind.Practice &&
-                    (q.Quiz.OwnerId == userId ||
-                    (q.Quiz.IsPublic &&
-                    q.Quiz.Owner!.UserName == "practice-seed")))
+                    q.QuizId == request.QuizId)
                 ?? throw new NotFoundException("Practice question not found.");
 
             var selectedAnswer = question.AnswerOptions
@@ -103,22 +97,9 @@ namespace QuattroLingo.Services
                 ?? throw new ValidationException(
                     "Question must have exactly one correct answer.");
 
-            if (question.CardId.HasValue)
+            if (question.CardId is { } cardId)
             {
-                var card = await db.Cards.FindAsync(question.CardId.Value);
-                if (card != null)
-                {
-                    if (selectedAnswer.IsCorrect)
-                        card.Meta.Set("times_correct", card.Meta.GetOrDefault<int>("times_correct", 0) + 1);
-                    else
-                        card.Meta.Set("times_wrong", card.Meta.GetOrDefault<int>("times_wrong", 0) + 1);
-
-                    card.Meta.Set("times_played", card.Meta.GetOrDefault<int>("times_played", 0) + 1);
-                    card.Meta.Set("last_played", DateTime.UtcNow.ToString("yyyy-MM-dd"));
-                    var json = JsonSerializer.Serialize(card.Meta.ToSerializable());
-                    await db.Database.ExecuteSqlInterpolatedAsync(
-                        $"UPDATE \"Cards\" SET \"Meta\" = {json}::jsonb WHERE \"Id\" = {card.Id}");
-                }
+                await CardStats.RecordAnswerAsync(db, cardId, selectedAnswer.IsCorrect, DateTimeOffset.UtcNow);
             }
 
             return new PracticeAnswerResponse(

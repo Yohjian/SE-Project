@@ -1,6 +1,7 @@
 using QuattroLingo.DTOs.Request;
 using QuattroLingo.Entities;
 using QuattroLingo.Exceptions;
+using QuattroLingo.Helpers;
 using QuattroLingo.Interfaces.Repositories;
 using QuattroLingo.Services;
 
@@ -10,10 +11,8 @@ namespace QuattroLingo.Tests.Services
     {
         private class FakeQuizRepository : IQuizRepository
         {
-            public Task<List<Quiz>> GetPublicAsync()
-            {
-                return Task.FromResult(new List<Quiz>());
-            }
+            public Task<List<Quiz>> GetPublicAsync() =>
+                Task.FromResult(Quizzes.Where(q => q.IsPublic).ToList());
 
             public readonly List<Quiz> Quizzes = [];
             private int _nextQuizId = 1;
@@ -38,8 +37,8 @@ namespace QuattroLingo.Tests.Services
             public Task<int> CountByOwnerAsync(string ownerId) =>
                 Task.FromResult(Quizzes.Count(q => q.OwnerId == ownerId));
 
-            public Task<int> CountQuestionsAsync(int quizId) =>
-                Task.FromResult(Quizzes.FirstOrDefault(q => q.Id == quizId)?.Questions.Count ?? 0);
+            public Task<bool> OwnsAllCardsAsync(string userId, IEnumerable<int> cardIds) =>
+                Task.FromResult(true);
 
             private static void AssignId(object entity, int id) =>
                 entity.GetType()
@@ -62,36 +61,6 @@ namespace QuattroLingo.Tests.Services
                 Quizzes.Remove(quiz);
                 return Task.CompletedTask;
             }
-
-            public Task<Question?> GetQuestionByIdAsync(int questionId) =>
-                Task.FromResult(
-                    Quizzes
-                        .SelectMany(q => q.Questions)
-                        .FirstOrDefault(q => q.Id == questionId)
-                );
-
-            public Task<AnswerOption?> GetAnswerOptionByIdAsync(int answerOptionId) =>
-                Task.FromResult(
-                    Quizzes
-                        .SelectMany(q => q.Questions)
-                        .SelectMany(q => q.AnswerOptions)
-                        .FirstOrDefault(a => a.Id == answerOptionId)
-                );
-
-            public Task AddQuestionAsync(Question question) =>
-                Task.CompletedTask;
-
-            public Task DeleteQuestionAsync(Question question) =>
-                Task.CompletedTask;
-
-            public Task AddAnswerOptionAsync(AnswerOption answerOption) =>
-                Task.CompletedTask;
-
-            public Task DeleteAnswerOptionAsync(AnswerOption answerOption) =>
-                Task.CompletedTask;
-
-            public Task SaveChangesAsync() =>
-                Task.CompletedTask;
         }
 
         private readonly FakeQuizRepository _repo = new();
@@ -399,6 +368,208 @@ namespace QuattroLingo.Tests.Services
             Assert.Equal("Empty Quiz", result.Title);
             Assert.Empty(result.Questions);
             Assert.Single(_repo.Quizzes);
+        }
+
+        private async Task<int> PublicQuizAsync(string title)
+        {
+            var created = await _service.CreateAsync(
+                "author", new CreateQuizRequest(title, null, [ValidQuestion()]));
+            _repo.Quizzes.Single(q => q.Id == created.Id).IsPublic = true;
+            return created.Id;
+        }
+
+        [Fact]
+        public async Task CopyPublicQuiz_ThreeTimes_NumbersTheTitles()
+        {
+            var id = await PublicQuizAsync("Animals");
+
+            var first = await _service.CopyPublicQuizAsync("user-1", id);
+            var second = await _service.CopyPublicQuizAsync("user-1", id);
+            var third = await _service.CopyPublicQuizAsync("user-1", id);
+
+            Assert.Equal("Saved - Animals", first.Title);
+            Assert.Equal("Saved(1) - Animals", second.Title);
+            Assert.Equal("Saved(2) - Animals", third.Title);
+        }
+
+        [Fact]
+        public async Task CopyPublicQuiz_FourthTime_ThrowsValidation()
+        {
+            var id = await PublicQuizAsync("Animals");
+            for (var i = 0; i < 3; i++) await _service.CopyPublicQuizAsync("user-1", id);
+
+            await Assert.ThrowsAsync<ValidationException>(() => _service.CopyPublicQuizAsync("user-1", id));
+        }
+
+        [Fact]
+        public async Task CopyPublicQuiz_OfAPublicCopy_IsNamedAfterTheOriginal()
+        {
+            var id = await PublicQuizAsync("Animals");
+            var copy = await _service.CopyPublicQuizAsync("user-2", id);
+            _repo.Quizzes.Single(q => q.Id == copy.Id).IsPublic = true;
+
+            var copyOfCopy = await _service.CopyPublicQuizAsync("user-1", copy.Id);
+
+            Assert.Equal("Saved - Animals", copyOfCopy.Title);
+        }
+
+        [Fact]
+        public async Task CopyPublicQuiz_TitleAtTheLimit_FitsTheLimitAndCanBeSavedUnchanged()
+        {
+            var id = await PublicQuizAsync(new string('a', Limits.QuizTitleMax));
+            for (var i = 0; i < 2; i++) await _service.CopyPublicQuizAsync("user-1", id);
+
+            var copy = await _service.CopyPublicQuizAsync("user-1", id);
+
+            Assert.Equal(Limits.QuizTitleMax, copy.Title.Length);
+            Assert.StartsWith("Saved(2) - aaa", copy.Title);
+            await _service.UpdateAsync(
+                "user-1", copy.Id, new UpdateQuizRequest(copy.Title, null, [ValidQuestion()]));
+        }
+
+        [Fact]
+        public async Task CopyPublicQuiz_LongTitle_DoesNotSplitACharacterAtTheCut()
+        {
+            var cut = Limits.QuizTitleMax - "Saved - ".Length;
+            var id = await PublicQuizAsync(new string('a', cut - 1) + "😀");
+
+            var copy = await _service.CopyPublicQuizAsync("user-1", id);
+
+            Assert.False(char.IsHighSurrogate(copy.Title[^1]));
+            Assert.True(copy.Title.Length <= Limits.QuizTitleMax);
+        }
+
+
+
+        [Fact]
+        public async Task GetMyQuizzes_UserWithQuizzes_ReturnsOnlyThatUsersQuizzes()
+        {
+            await _service.CreateAsync("user-1", new CreateQuizRequest("Quiz A", null, [ValidQuestion()]));
+            await _service.CreateAsync("user-1", new CreateQuizRequest("Quiz B", null, [ValidQuestion()]));
+            await _service.CreateAsync("user-2", new CreateQuizRequest("Other", null, [ValidQuestion()]));
+
+            var result = await _service.GetMyQuizzesAsync("user-1");
+
+            Assert.Equal(2, result.Count);
+            Assert.DoesNotContain(result, q => q.Title == "Other");
+        }
+
+        [Fact]
+        public async Task GetMyQuizzes_UserWithNoQuizzes_ReturnsEmptyList()
+        {
+            var result = await _service.GetMyQuizzesAsync("nobody");
+
+            Assert.Empty(result);
+        }
+
+
+
+        [Fact]
+        public async Task GetPublicQuizzes_ReturnsOnlyPublicQuizzes()
+        {
+            var publicId = await PublicQuizAsync("Public One");
+            await _service.CreateAsync("user-1", new CreateQuizRequest("Private One", null, [ValidQuestion()]));
+
+            var result = await _service.GetPublicQuizzesAsync();
+
+            var quiz = Assert.Single(result);
+            Assert.Equal(publicId, quiz.Id);
+        }
+
+        [Fact]
+        public async Task GetPublicQuizzes_NonePublic_ReturnsEmptyList()
+        {
+            await _service.CreateAsync("user-1", new CreateQuizRequest("Private", null, [ValidQuestion()]));
+
+            var result = await _service.GetPublicQuizzesAsync();
+
+            Assert.Empty(result);
+        }
+
+
+
+        [Fact]
+        public async Task GetPublicQuizById_PublicQuiz_ReturnsQuiz()
+        {
+            var id = await PublicQuizAsync("Public Quiz");
+
+            var result = await _service.GetPublicQuizByIdAsync(id);
+
+            Assert.Equal(id, result.Id);
+            Assert.Equal("Public Quiz", result.Title);
+        }
+
+        [Fact]
+        public async Task GetPublicQuizById_PrivateQuiz_ThrowsNotFound()
+        {
+            var created = await _service.CreateAsync(
+                "user-1", new CreateQuizRequest("Private Quiz", null, [ValidQuestion()]));
+
+            await Assert.ThrowsAsync<NotFoundException>(() =>
+                _service.GetPublicQuizByIdAsync(created.Id));
+        }
+
+        [Fact]
+        public async Task GetPublicQuizById_NonexistentQuiz_ThrowsNotFound()
+        {
+            await Assert.ThrowsAsync<NotFoundException>(() =>
+                _service.GetPublicQuizByIdAsync(999));
+        }
+
+
+
+        [Fact]
+        public async Task GetById_OwnQuiz_ReturnsQuiz()
+        {
+            var created = await _service.CreateAsync(
+                "user-1", new CreateQuizRequest("My Quiz", null, [ValidQuestion()]));
+
+            var result = await _service.GetByIdAsync("user-1", created.Id);
+
+            Assert.Equal(created.Id, result.Id);
+            Assert.Equal("My Quiz", result.Title);
+        }
+
+        [Fact]
+        public async Task GetById_SomeoneElsesQuiz_ThrowsForbidden()
+        {
+            var created = await _service.CreateAsync(
+                "user-1", new CreateQuizRequest("Not Mine", null, [ValidQuestion()]));
+
+            await Assert.ThrowsAsync<ForbiddenException>(() =>
+                _service.GetByIdAsync("user-2", created.Id));
+        }
+
+
+
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public async Task UpdateVisibility_OwnQuiz_SetsToRequestedVisibility(bool isPublic)
+        {
+            var created = await _service.CreateAsync(
+                "user-1", new CreateQuizRequest("Quiz", null, [ValidQuestion()]));
+
+            var result = await _service.UpdateVisibilityAsync("user-1", created.Id, isPublic);
+
+            Assert.Equal(isPublic, result.IsPublic);
+        }
+
+        [Fact]
+        public async Task UpdateVisibility_SomeoneElsesQuiz_ThrowsForbidden()
+        {
+            var created = await _service.CreateAsync(
+                "user-1", new CreateQuizRequest("Quiz", null, [ValidQuestion()]));
+
+            await Assert.ThrowsAsync<ForbiddenException>(() =>
+                _service.UpdateVisibilityAsync("user-2", created.Id, true));
+        }
+
+        [Fact]
+        public async Task UpdateVisibility_NonexistentQuiz_ThrowsNotFound()
+        {
+            await Assert.ThrowsAsync<NotFoundException>(() =>
+                _service.UpdateVisibilityAsync("user-1", 999, true));
         }
     }
 }

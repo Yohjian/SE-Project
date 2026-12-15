@@ -307,7 +307,7 @@ namespace QuattroLingo.Tests.Services
         public async Task JoinRoom_NameTooLong_ThrowsValidation()
         {
             var (service, _) = ServiceWithRoom(WaitingRoom());
-            var name = new string('x', RoomService.MaxDisplayNameLength + 1);
+            var name = new string('x', Limits.DisplayNameMax + 1);
 
             await Assert.ThrowsAsync<ValidationException>(() => service.JoinRoomAsync(
                 new JoinRoom { JoinCode = "123456", DisplayName = name }));
@@ -439,6 +439,86 @@ namespace QuattroLingo.Tests.Services
 
             await Assert.ThrowsAsync<NotFoundException>(
                 () => service.DeleteRoomAsync(code, "host-1"));
+        }
+
+
+
+        [Fact]
+        public async Task GetMyRooms_HostWithRooms_ReturnsOnlyTheirRooms()
+        {
+            var repo = new FakeRoomRepository();
+            repo.Rooms.Add(new Room { Id = 1, HostId = "host-1", JoinCode = "111111", Status = RoomStatus.Waiting });
+            repo.Rooms.Add(new Room { Id = 2, HostId = "host-1", JoinCode = "222222", Status = RoomStatus.Finished });
+            repo.Rooms.Add(new Room { Id = 3, HostId = "host-2", JoinCode = "333333", Status = RoomStatus.Waiting });
+            var service = new RoomService(repo, QuizRepoWith());
+
+            var result = await service.GetMyRoomsAsync("host-1");
+
+            Assert.Equal(2, result.Count);
+            Assert.Contains(result, r => r.JoinCode == "111111");
+            Assert.Contains(result, r => r.JoinCode == "222222");
+            Assert.DoesNotContain(result, r => r.JoinCode == "333333");
+        }
+
+        [Fact]
+        public async Task GetMyRooms_HostWithNoRooms_ReturnsEmptyList()
+        {
+            var repo = new FakeRoomRepository();
+            var service = new RoomService(repo, QuizRepoWith());
+
+            var result = await service.GetMyRoomsAsync("nobody");
+
+            Assert.Empty(result);
+        }
+
+
+
+        [Fact]
+        public async Task UpdateVisibility_Host_UpdatesRoomVisibilityAndReturnsResponse()
+        {
+            var room = WaitingRoom();
+            room.HostId = "host-1";
+            room.RoomVisibility = Visibility.Public;
+            var (service, repo) = ServiceWithRoom(room);
+
+            var result = await service.UpdateVisibilityAsync("123456", Visibility.Private, "host-1");
+
+            Assert.Equal(Visibility.Private, repo.Rooms.Single().RoomVisibility);
+            Assert.Equal(Visibility.Private, result.Visibility);
+        }
+
+        [Fact]
+        public async Task UpdateVisibility_NotTheHost_ThrowsForbidden()
+        {
+            var room = WaitingRoom();
+            room.HostId = "host-1";
+            var (service, _) = ServiceWithRoom(room);
+
+            await Assert.ThrowsAsync<ForbiddenException>(
+                () => service.UpdateVisibilityAsync("123456", Visibility.Private, "someone-else"));
+        }
+
+        [Theory]
+        [InlineData(RoomStatus.InProgress)]
+        [InlineData(RoomStatus.Finished)]
+        [InlineData(RoomStatus.Cancelled)]
+        public async Task UpdateVisibility_RoomNotWaiting_ThrowsConflict(RoomStatus status)
+        {
+            var (service, _) = RoomWithStatus(status);
+
+            await Assert.ThrowsAsync<ConflictException>(
+                () => service.UpdateVisibilityAsync("123456", Visibility.Private, "host-1"));
+        }
+
+        [Theory]
+        [InlineData("999999")]
+        [InlineData("abc")]
+        public async Task UpdateVisibility_UnknownOrInvalidCode_ThrowsNotFound(string code)
+        {
+            var (service, _) = ServiceWithRoom(WaitingRoom());
+
+            await Assert.ThrowsAsync<NotFoundException>(
+                () => service.UpdateVisibilityAsync(code, Visibility.Private, "host-1"));
         }
     }
 }

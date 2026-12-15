@@ -1,6 +1,4 @@
 using System.Text.Json;
-using Microsoft.EntityFrameworkCore;
-using QuattroLingo.Data;
 using QuattroLingo.DTOs.Response;
 using QuattroLingo.Entities;
 using QuattroLingo.Enums;
@@ -8,13 +6,13 @@ using QuattroLingo.Exceptions;
 using QuattroLingo.Helpers;
 using QuattroLingo.Interfaces.Repositories;
 using QuattroLingo.Interfaces.Services;
-using QuattroLingo.Models;
 
 namespace QuattroLingo.Services
 {
-    public class SetService(ISetRepository sets, AppDbContext db) : ISetService
+    public class SetService(ISetRepository sets) : ISetService
     {
         private const string SetNotFound = "Set not found.";
+        private const string FolderNotFound = "Folder not found.";
 
         public async Task<List<SetSummary>> GetAllAsync(string userId)
         {
@@ -22,17 +20,6 @@ namespace QuattroLingo.Services
             return items
                 .Select(i => new SetSummary(i.Id, i.Name, i.CardCount, i.CreatedAt, i.FolderId))
                 .ToList();
-        }
-
-        public async Task<SetContents> GetAsync(string userId, int setId)
-        {
-            var set = await sets.GetOwnedWithCardsAsync(userId, setId)
-                ?? throw new NotFoundException(SetNotFound);
-
-            return new SetContents(
-                set.Id,
-                set.Name,
-                set.Cards.Select(c => new CardResponse(c.Id, c.Term, c.Definition, c.Meta.ToSerializable())).ToList());
         }
 
         public async Task<SetSummary> CreateAsync(
@@ -43,13 +30,9 @@ namespace QuattroLingo.Services
 
             Limits.EnsureMaxLength(name, Limits.SetNameMax, "Set name");
 
-            if ((await sets.GetByUserAsync(userId)).Count >= Limits.SetsPerUser)
+            if (await sets.CountByUserAsync(userId) >= Limits.SetsPerUser)
                 throw new ValidationException($"You can have at most {Limits.SetsPerUser} sets.");
-            var folderExists = await db.SetFolders.AnyAsync(f =>
-                f.Id == folderId && f.UserId == userId);
-
-            if (!folderExists)
-                throw new NotFoundException("Folder not found.");
+            await EnsureFolderOwnedAsync(userId, folderId);
 
             var set = await sets.AddAsync(new VocabularySet
             {
@@ -87,32 +70,21 @@ namespace QuattroLingo.Services
 
             if (metadata is not null)
                 foreach (var (key, value) in metadata)
+                {
+                    EnsureValidMetadata(key, value);
                     card.Meta.Set(key, value);
+                }
 
             var saved = await sets.AddCardAsync(card);
             return new CardResponse(saved.Id, saved.Term, saved.Definition, saved.Meta.ToSerializable());
         }
 
-        public async Task<List<CardResponse>> GetCardsAsync(string userId, int setId, string? sortBy = null, bool sortAsc = true)
+        public async Task<List<CardResponse>> GetCardsAsync(string userId, int setId)
         {
             await EnsureOwnedAsync(userId, setId);
             var cards = await sets.GetCardsAsync(setId);
 
-            IEnumerable<VocabularyCard> ordered = sortBy is null
-                ? cards
-                : sortAsc
-                    ? cards.OrderBy(c => GetSortValue(c.Meta, sortBy))
-                    : cards.OrderByDescending(c => GetSortValue(c.Meta, sortBy));
-
-            return ordered.Select(c => new CardResponse(c.Id, c.Term, c.Definition, c.Meta.ToSerializable())).ToList();
-        }
-
-        public async Task SetSetMetadataAsync(string userId, int setId, string key, JsonElement value)
-        {
-            var set = await sets.GetOwnedWithCardsAsync(userId, setId)
-                ?? throw new NotFoundException(SetNotFound);
-            set.Meta.Set(key, value);
-            await sets.UpdateSetAsync(set);
+            return cards.Select(c => new CardResponse(c.Id, c.Term, c.Definition, c.Meta.ToSerializable())).ToList();
         }
 
         public async Task SetCardMetadataAsync(string userId, int setId, int cardId, string key, JsonElement value)
@@ -120,23 +92,17 @@ namespace QuattroLingo.Services
             await EnsureOwnedAsync(userId, setId);
             var card = await sets.GetCardAsync(setId, cardId)
                 ?? throw new NotFoundException("Card not found.");
-            card.Meta.Set(key, value);
-            await sets.UpdateCardAsync(card);
+            EnsureValidMetadata(key, value);
+            await sets.SetCardMetadataAsync(card.Id, key, value);
         }
 
-        private static IComparable GetSortValue(Metadata metadata, string key)
+        private static void EnsureValidMetadata(string key, JsonElement value)
         {
-            if (!metadata.ContainsKey(key)) return 0;
-            return metadata[key] switch
+            if (CardStats.CounterKeys.Contains(key)
+                && !(value.ValueKind == JsonValueKind.Number && value.TryGetInt32(out var count) && count >= 0))
             {
-                MetadataEntry<int> e => (IComparable)e.Value,
-                MetadataEntry<double> e => e.Value,
-                MetadataEntry<string> e => e.Value,
-                MetadataEntry<JsonElement> e => e.Value.ValueKind == JsonValueKind.Number
-                    ? e.Value.GetDouble()
-                    : e.Value.GetString() ?? "",
-                _ => 0
-            };
+                throw new ValidationException($"{key} must be a whole number of 0 or more.");
+            }
         }
 
         public async Task<DownloadFile> DownloadSetAsync(string userId, int setId, FileType ft)
@@ -167,10 +133,73 @@ namespace QuattroLingo.Services
             await sets.DeleteCardAsync(cardId);
         }
 
+        public async Task<List<FolderResponse>> GetFoldersAsync(string userId) =>
+            (await sets.GetFoldersAsync(userId))
+                .Select(f => new FolderResponse(f.Id, f.Name))
+                .ToList();
+
+        public async Task<FolderResponse> CreateFolderAsync(string userId, string? name)
+        {
+            var validName = ValidateFolderName(name);
+            await EnsureFolderNameFreeAsync(userId, validName);
+
+            var folder = await sets.AddFolderAsync(new SetFolder { Name = validName, UserId = userId });
+            return new FolderResponse(folder.Id, folder.Name);
+        }
+
+        public async Task<FolderResponse> RenameFolderAsync(string userId, int folderId, string? name)
+        {
+            await EnsureFolderOwnedAsync(userId, folderId);
+            var validName = ValidateFolderName(name);
+            await EnsureFolderNameFreeAsync(userId, validName, folderId);
+
+            await sets.RenameFolderAsync(folderId, validName);
+            return new FolderResponse(folderId, validName);
+        }
+
+        public async Task DeleteFolderAsync(string userId, int folderId)
+        {
+            await EnsureFolderOwnedAsync(userId, folderId);
+            await sets.DeleteFolderAsync(folderId);
+        }
+
+        public async Task MoveSetAsync(string userId, int setId, int folderId)
+        {
+            await EnsureOwnedAsync(userId, setId);
+            await EnsureFolderOwnedAsync(userId, folderId);
+
+            await sets.MoveSetAsync(setId, folderId);
+        }
+
+        private static string ValidateFolderName(string? value)
+        {
+            var name = value?.Trim() ?? "";
+
+            if (name.Length == 0 || name.Length > Limits.FolderNameMax)
+                throw new ValidationException($"Folder name must contain 1 to {Limits.FolderNameMax} characters.");
+
+            if (string.Equals(name, "Basic", StringComparison.OrdinalIgnoreCase))
+                throw new ValidationException("Basic is a reserved folder name.");
+
+            return name;
+        }
+
+        private async Task EnsureFolderNameFreeAsync(string userId, string name, int? excludeFolderId = null)
+        {
+            if (await sets.FolderNameTakenAsync(userId, name, excludeFolderId))
+                throw new ValidationException("A folder with this name already exists.");
+        }
+
         private async Task EnsureOwnedAsync(string userId, int setId)
         {
             if (!await sets.ExistsForUserAsync(userId, setId))
                 throw new NotFoundException(SetNotFound);
+        }
+
+        private async Task EnsureFolderOwnedAsync(string userId, int folderId)
+        {
+            if (!await sets.FolderExistsForUserAsync(userId, folderId))
+                throw new NotFoundException(FolderNotFound);
         }
     }
 }

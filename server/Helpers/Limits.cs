@@ -20,6 +20,9 @@ namespace QuattroLingo.Helpers
         public const int CardsPerSet = 500;
         public const int SetNameMax = 100;
         public const int CardTextMax = 150;
+        public const int FolderNameMax = 100;
+
+        public const int DisplayNameMax = 30;
 
         public const long MaxRequestBodyBytes = 1_000_000;
 

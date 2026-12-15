@@ -1,10 +1,10 @@
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
 using QuattroLingo.Data;
 using QuattroLingo.Entities;
 using QuattroLingo.Enums;
-using QuattroLingo.Interfaces.Repositories;
-using Npgsql;
 using QuattroLingo.Exceptions;
+using QuattroLingo.Interfaces.Repositories;
 
 namespace QuattroLingo.Repositories
 {
@@ -104,24 +104,15 @@ namespace QuattroLingo.Repositories
             await _context.SaveChangesAsync();
         }
 
-        public async Task<int> CancelWaitingRoomsOlderThanAsync(DateTime cutoffUtc)
-        {
-            var rooms = await _context.Rooms
-                .Where(r => r.Status == RoomStatus.Waiting && r.CreatedAt < cutoffUtc)
-                .ToListAsync();
+        public Task<int> CancelWaitingRoomsOlderThanAsync(DateTime cutoffUtc) =>
+            CancelRoomsAsync(_context.Rooms.Where(r => r.Status == RoomStatus.Waiting && r.CreatedAt < cutoffUtc));
 
-            foreach (var room in rooms)
-            {
-                room.Status = RoomStatus.Cancelled;
-                room.FinishedAt = DateTime.UtcNow;
-            }
-            await _context.SaveChangesAsync();
-            return rooms.Count;
-        }
+        public Task<int> CancelInProgressRoomsAsync() =>
+            CancelRoomsAsync(_context.Rooms.Where(r => r.Status == RoomStatus.InProgress));
 
-        public async Task<int> CancelInProgressRoomsAsync()
+        private async Task<int> CancelRoomsAsync(IQueryable<Room> query)
         {
-            var rooms = await _context.Rooms.Where(r => r.Status == RoomStatus.InProgress).ToListAsync();
+            var rooms = await query.ToListAsync();
 
             foreach (var room in rooms)
             {

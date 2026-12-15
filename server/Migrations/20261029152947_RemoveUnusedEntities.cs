@@ -1,4 +1,4 @@
-﻿using Microsoft.EntityFrameworkCore.Migrations;
+using Microsoft.EntityFrameworkCore.Migrations;
 using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 
 #nullable disable
@@ -116,7 +116,7 @@ namespace QuattroLingo.Migrations
             migrationBuilder.CreateIndex(
                 name: "IX_Translations_WordId_LanguageId",
                 table: "Translations",
-                columns: new[] { "WordId", "LanguageId" },
+                columns: ["WordId", "LanguageId"],
                 unique: true);
 
             migrationBuilder.CreateIndex(
