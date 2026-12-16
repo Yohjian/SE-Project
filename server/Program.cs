@@ -37,7 +37,9 @@ builder.Services.AddHealthChecks()
 var telemetry = builder.Services.AddOpenTelemetry()
     .WithMetrics(metrics => metrics
         .AddAspNetCoreInstrumentation()
-        .AddMeter("System.Runtime"));
+        .AddMeter("System.Runtime")
+        .AddMeter("Npgsql")
+        .AddMeter(GameMetrics.MeterName));
 
 if (builder.Configuration["OTEL_EXPORTER_OTLP_ENDPOINT"] is not null)
 {
