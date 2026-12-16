@@ -17,6 +17,16 @@ export default function GamePlay() {
     const hasCounts = !!result && Object.keys(result.optionCounts).length > 0;
     const meId = state.me?.id;
 
+    const liveLeaderboard = state.leaderboard.length > 0
+        ? state.leaderboard
+        : state.players.map((player) => ({
+            participantId: player.id,
+            name: player.name,
+            score: 0,
+            rank: 1,
+            pointsGained: 0,
+        }));
+
     const canAnswer =
         !state.isHost &&
         state.phase === GamePhase.QuestionOpen &&
@@ -44,6 +54,18 @@ export default function GamePlay() {
                 {banner}
                 <p className="play__notice text-muted">Get ready!</p>
                 <p className="play__countdown">{Math.ceil(countdownMs / 1000)}</p>
+                {state.isHost ? (
+                    <section className="card">
+                        <h2>Live player statistics</h2>
+                        <p>{state.players.length} players</p>
+                        <Leaderboard entries={liveLeaderboard} />
+                    </section>
+                ) : (
+                    <section className="card">
+                        <h2>Your score</h2>
+                        <p>0 points</p>
+                    </section>
+                )}
             </div>
         );
     }
@@ -53,8 +75,8 @@ export default function GamePlay() {
             ? state.myAnswerOptionId === null
                 ? "Time's up!"
                 : state.myAnswerOptionId === result.correctOptionId
-                  ? "Correct!"
-                  : "Wrong"
+                    ? "Correct!"
+                    : "Wrong"
             : null;
 
     const myEntry = state.leaderboard.find((e) => e.participantId === meId);
@@ -127,8 +149,21 @@ export default function GamePlay() {
 
             {verdict && <p className="play__verdict">{verdict + gained}</p>}
 
-            {result && (
-                <Leaderboard entries={state.leaderboard} meId={meId} limit={5} showGain />
+            {state.isHost ? (
+                <section className="card">
+                    <h2>Live player statistics</h2>
+                    <p>{state.players.length} players</p>
+
+                    <Leaderboard
+                        entries={liveLeaderboard}
+                        showGain={!!result}
+                    />
+                </section>
+            ) : (
+                <section className="card">
+                    <h2>Your score</h2>
+                    <p>{myEntry?.score ?? 0} points</p>
+                </section>
             )}
         </div>
     );
