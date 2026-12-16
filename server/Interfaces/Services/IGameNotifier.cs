@@ -9,6 +9,7 @@ namespace QuattroLingo.Interfaces.Services
 
         Task PlayerJoinedAsync(string joinCode, PlayerInfo player);
         Task PlayerLeftAsync(string joinCode, int participantId);
+        Task PlayerRemovedAsync(string connectionId);
         Task GameStartedAsync(string joinCode, int totalQuestions, int startsInMs);
         Task QuestionStartedAsync(string joinCode, QuestionInfo question);
         Task QuestionEndedAsync(string joinCode, QuestionResult result);

@@ -59,6 +59,7 @@ export default function GameRoomLayout() {
 
     const [state, dispatch] = useReducer(gameRoomReducer, null);
     const [error, setError] = useState("");
+    const [removed, setRemoved] = useState(false);
     const [reconnecting, setReconnecting] = useState(false);
     const hubRef = useRef<GameHub | null>(null);
     const leavingRef = useRef(false);
@@ -77,6 +78,11 @@ export default function GameRoomLayout() {
                     dispatch({ type: "playerJoined", player }),
                 onPlayerLeft: (participantId) =>
                     dispatch({ type: "playerLeft", participantId }),
+                onPlayerRemoved: () => {
+                    setRemoved(true);
+                    clearPlayerSession(code);
+                    void hubRef.current?.stop();
+                },
                 onGameStarted: (info) =>
                     dispatch({ type: "gameStarted", ...info }),
                 onQuestionStarted: (question) =>
@@ -129,6 +135,9 @@ export default function GameRoomLayout() {
         }
     }, [target, pathname, code, navigate]);
 
+    if (removed) {
+        return <Notice message="You have been removed from the room by the host." />;
+    }
     if (!canConnect) return <Navigate to={`/rooms/join/${code}`} replace />;
     if (error) return <Notice message={error} />;
     if (!state) {
@@ -158,6 +167,7 @@ export default function GameRoomLayout() {
         reconnecting,
         startGame: () => call((hub) => hub.startGame()),
         leaveRoom: () => call((hub) => hub.leaveRoom()),
+        removePlayer: (participantId) => call((hub) => hub.removePlayer(participantId)),
         submitAnswer: async (optionId) => {
             const question = state.question;
             if (!question) return;
