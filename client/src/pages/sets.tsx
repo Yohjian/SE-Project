@@ -47,15 +47,6 @@ export default function Sets() {
 
     const { showNotification } = useNotification();
 
-    const [pendingConfirmation, setPendingConfirmation] = useState<{
-        title: string;
-        message: string;
-        confirmText: string;
-        action: () => Promise<void>;
-    } | null>(null);
-
-    const [isConfirming, setIsConfirming] = useState(false);
-
     const filteredCards = useMemo(
         () =>
             cards.filter(
@@ -445,34 +436,8 @@ export default function Sets() {
         [selectedSetId, showNotification],
     );
 
-    const handleConfirmAction = async () => {
-        if (!pendingConfirmation || isConfirming) return;
-
-        setIsConfirming(true);
-
-        try {
-            await pendingConfirmation.action();
-        } finally {
-            setIsConfirming(false);
-            setPendingConfirmation(null);
-        }
-    };
-
     return (
         <>
-
-        {pendingConfirmation && (
-            <ConfirmationModal
-                title={pendingConfirmation.title}
-                message={pendingConfirmation.message}
-                confirmText={pendingConfirmation.confirmText}
-                isDangerous
-                isSaving={isConfirming}
-                onConfirm={handleConfirmAction}
-                onCancel={() => setPendingConfirmation(null)}
-            />
-        )}
-
         {folderToDelete !== null && (
             <ConfirmationModal
                 title="Delete folder?"

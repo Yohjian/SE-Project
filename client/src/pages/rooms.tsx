@@ -376,7 +376,7 @@ export default function Rooms() {
                                                     onClick={() =>
                                                         setPendingConfirmation({
                                                             title: "Close room",
-                                                            message: `Are you sure you want to close the room for "${room.quizTitle}"?`,
+                                                            message: `Are you sure you want to close the room for "${room.quizTitle}"? Players waiting in it will be removed.`,
                                                             confirmText: "Close room",
                                                             action: () => handleCloseRoom(room),
                                                         })
@@ -397,7 +397,7 @@ export default function Rooms() {
                                                 onClick={() =>
                                                     setPendingConfirmation({
                                                         title: "Restart room",
-                                                        message: `Are you sure you want to restart the room for "${room.quizTitle}"? The room will return to its waiting state and its player list will be reset.`,
+                                                        message: `Are you sure you want to restart the room for "${room.quizTitle}"? Previous players and results will be cleared.`, 
                                                         confirmText: "Restart",
                                                         action: () => handleRestartRoom(room),
                                                     })
