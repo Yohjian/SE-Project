@@ -4,6 +4,7 @@ import { roomApi, RoomStatus, RoomVisibility, type Room } from "../api/rooms";
 import { quizApi } from "../api/client";
 import { getErrorMessages } from "../api/auth";
 import type { QuizSummary } from "../api/types";
+import ConfirmationModal from "../components/modals/confirmation_modal";
 
 import "../styles/rooms.css";
 import "../styles/game.css";
@@ -29,6 +30,13 @@ export default function Rooms() {
     const [creating, setCreating] = useState(false);
     const [createError, setCreateError] = useState<string | null>(null);
     const [updatingVisibility, setUpdatingVisibility] = useState<number | null>(null);
+    const [pendingConfirmation, setPendingConfirmation] = useState<{
+        title: string;
+        message: string;
+        confirmText: string;
+        action: () => Promise<void>;
+    } | null>(null);
+    const [isConfirming, setIsConfirming] = useState(false);
 
     useEffect(() => {
         roomApi
@@ -73,27 +81,6 @@ export default function Rooms() {
         }
     };
 
-    const handleCloseRoom = async (room: Room) => {
-        if (
-            !window.confirm(
-                "Close this room? Players waiting in it will be removed.",
-            )
-        )
-            return;
-        try {
-            await roomApi.cancel(room.joinCode);
-            setRooms((current) =>
-                current.map((r) =>
-                    r.id === room.id
-                        ? { ...r, status: RoomStatus.Cancelled }
-                        : r,
-                ),
-            );
-        } catch (err: unknown) {
-            setError(getErrorMessages(err, "Failed to close the room.")[0]);
-        }
-    };
-
     const handleVisibilityChange = async (
         room: Room,
         newVisibility: number
@@ -123,11 +110,27 @@ export default function Rooms() {
         }
     };
 
-    const handleRestartRoom = async (room: Room) => {
-        if (!window.confirm("Restart this room? Previous players and results will be cleared.")) {
-            return;
-        }
+    const handleCloseRoom = async (room: Room) => {
+        setError(null);
 
+        try {
+            await roomApi.cancel(room.joinCode);
+
+            setRooms((current) =>
+                current.map((r) =>
+                    r.id === room.id
+                        ? { ...r, status: RoomStatus.Cancelled }
+                        : r,
+                ),
+            );
+        } catch (err: unknown) {
+            setError(
+                getErrorMessages(err, "Failed to close the room.")[0],
+            );
+        }
+    };
+
+    const handleRestartRoom = async (room: Room) => {
         setError(null);
 
         try {
@@ -141,25 +144,46 @@ export default function Rooms() {
                             status: RoomStatus.Waiting,
                             participantCount: 0,
                         }
-                        : r
-                )
+                        : r,
+                ),
             );
         } catch (err: unknown) {
-            setError(getErrorMessages(err, "Failed to restart the room.")[0]);
+            setError(
+                getErrorMessages(err, "Failed to restart the room.")[0],
+            );
         }
     };
 
     const handleDeleteRoom = async (room: Room) => {
-        if (!window.confirm("Delete this room permanently?")) return;
+        setError(null);
+
         try {
             await roomApi.delete(room.joinCode);
-            setRooms((current) => current.filter((r) => r.id !== room.id));
+
+            setRooms((current) =>
+                current.filter((r) => r.id !== room.id),
+            );
         } catch (err: unknown) {
-            setError(getErrorMessages(err, "Failed to delete the room.")[0]);
+            setError(
+                getErrorMessages(err, "Failed to delete the room.")[0],
+            );
         }
     };
 
     const noQuizzes = !quizzesLoading && !quizzesError && quizzes.length === 0;
+
+    const handleConfirmAction = async () => {
+        if (!pendingConfirmation || isConfirming) return;
+
+        setIsConfirming(true);
+
+        try {
+            await pendingConfirmation.action();
+        } finally {
+            setIsConfirming(false);
+            setPendingConfirmation(null);
+        }
+    };
 
     return (
         <div className="container">
@@ -350,7 +374,12 @@ export default function Rooms() {
                                                     type="button"
                                                     className="btn btn-secondary btn-sm"
                                                     onClick={() =>
-                                                        void handleCloseRoom(room)
+                                                        setPendingConfirmation({
+                                                            title: "Close room",
+                                                            message: `Are you sure you want to close the room for "${room.quizTitle}"?`,
+                                                            confirmText: "Close room",
+                                                            action: () => handleCloseRoom(room),
+                                                        })
                                                     }
                                                 >
                                                     Close room
@@ -365,7 +394,14 @@ export default function Rooms() {
                                             <button
                                                 type="button"
                                                 className="btn btn-primary btn-sm"
-                                                onClick={() => void handleRestartRoom(room)}
+                                                onClick={() =>
+                                                    setPendingConfirmation({
+                                                        title: "Restart room",
+                                                        message: `Are you sure you want to restart the room for "${room.quizTitle}"? The room will return to its waiting state and its player list will be reset.`,
+                                                        confirmText: "Restart",
+                                                        action: () => handleRestartRoom(room),
+                                                    })
+                                                }
                                             >
                                                 Restart
                                             </button>
@@ -374,7 +410,12 @@ export default function Rooms() {
                                                 type="button"
                                                 className="btn btn-secondary btn-sm"
                                                 onClick={() =>
-                                                    void handleDeleteRoom(room)
+                                                    setPendingConfirmation({
+                                                        title: "Delete room",
+                                                        message: `Are you sure you want to permanently delete the room for "${room.quizTitle}"? This action cannot be undone.`,
+                                                        confirmText: "Delete",
+                                                        action: () => handleDeleteRoom(room),
+                                                    })
                                                 }
                                             >
                                                 Delete
@@ -391,6 +432,20 @@ export default function Rooms() {
                         </li>
                     ))}
                 </ul>
+            )}
+
+            {pendingConfirmation && (
+                <ConfirmationModal
+                    title={pendingConfirmation.title}
+                    message={pendingConfirmation.message}
+                    confirmText={pendingConfirmation.confirmText}
+                    isDangerous
+                    isSaving={isConfirming}
+                    onConfirm={() => void handleConfirmAction()}
+                    onCancel={() => {
+                        if (!isConfirming) setPendingConfirmation(null);
+                    }}
+                />
             )}
         </div>
     );

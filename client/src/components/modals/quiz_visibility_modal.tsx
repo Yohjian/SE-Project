@@ -1,4 +1,4 @@
-import Modal from "./modal";
+import ConfirmationModal from "./confirmation_modal";
 
 type QuizVisibilityModalProps = {
     isPublic: boolean;
@@ -14,35 +14,16 @@ export default function QuizVisibilityModal({
     onCancel,
 }: QuizVisibilityModalProps) {
     return (
-        <Modal
+        <ConfirmationModal
             title="Change quiz visibility?"
-            onClose={onCancel}
-            closeDisabled={isSaving}
-        >
-            <p className="modal-text">
-                {isPublic
+            message={
+                isPublic
                     ? "Are you sure you want to make this quiz public?"
-                    : "Are you sure you want to make this quiz private?"}
-            </p>
-
-            <div className="modal-actions">
-                <button
-                    type="button"
-                    className="btn btn-secondary"
-                    onClick={onCancel}
-                    disabled={isSaving}
-                >
-                    Cancel
-                </button>
-                <button
-                    type="button"
-                    className="btn btn-primary"
-                    onClick={onConfirm}
-                    disabled={isSaving}
-                >
-                    {isSaving ? "Saving..." : "Confirm"}
-                </button>
-            </div>
-        </Modal>
+                    : "Are you sure you want to make this quiz private?"
+            }
+            isSaving={isSaving}
+            onConfirm={onConfirm}
+            onCancel={onCancel}
+        />
     );
 }
