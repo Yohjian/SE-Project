@@ -14,6 +14,7 @@ using QuattroLingo.Interfaces.Services;
 using QuattroLingo.Models;
 using QuattroLingo.Services;
 using RoomEntity = QuattroLingo.Entities.Room;
+using QuattroLingo.Tests.Helpers;
 
 namespace QuattroLingo.Tests.Services
 {
@@ -749,6 +750,28 @@ namespace QuattroLingo.Tests.Services
 
             Assert.Equal(1, h.TimesRemovedFromRoom("c-host"));
             Assert.Equal(1, h.TimesRemovedFromRoom("c-Anna"));
+        }
+
+        [Fact]
+        public async Task FullGame_RecordsGameMetrics()
+        {
+            using var metrics = new MetricRecorder();
+
+            var h = new Harness(["Anna", "Bob"], 1);
+
+            await h.PlayOneQuestionGameToTheEndAsync();
+
+            Assert.Equal(
+                1L,
+                metrics.GetCount("quattrolingo.games.started"));
+
+            Assert.Equal(
+                1L,
+                metrics.GetCount("quattrolingo.games.completed"));
+
+            Assert.Equal(
+                2L,
+                metrics.GetCount("quattrolingo.games.answers"));
         }
     }
 }

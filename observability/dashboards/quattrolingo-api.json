@@ -1,0 +1,767 @@
+{
+    "id":  null,
+    "uid":  "quattrolingo-api",
+    "title":  "QuattroLingo API",
+    "tags":  [
+                 "quattrolingo",
+                 "monitoring"
+             ],
+    "schemaVersion":  39,
+    "version":  2,
+    "editable":  true,
+    "refresh":  "5s",
+    "time":  {
+                 "from":  "now-15m",
+                 "to":  "now"
+             },
+    "panels":  [
+                   {
+                       "id":  1,
+                       "title":  "Requests per second",
+                       "type":  "stat",
+                       "gridPos":  {
+                                       "x":  0,
+                                       "y":  0,
+                                       "w":  6,
+                                       "h":  4
+                                   },
+                       "datasource":  {
+                                          "type":  "prometheus",
+                                          "uid":  "prometheus"
+                                      },
+                       "targets":  [
+                                       {
+                                           "refId":  "A",
+                                           "expr":  "sum(rate(http_server_request_duration_seconds_count{service_name=\"quattrolingo-api\"}[1m]))",
+                                           "instant":  true
+                                       }
+                                   ],
+                       "fieldConfig":  {
+                                           "defaults":  {
+                                                            "unit":  "reqps",
+                                                            "decimals":  2
+                                                        },
+                                           "overrides":  [
+
+                                                         ]
+                                       }
+                   },
+                   {
+                       "id":  2,
+                       "title":  "HTTP error rate",
+                       "type":  "stat",
+                       "gridPos":  {
+                                       "x":  6,
+                                       "y":  0,
+                                       "w":  6,
+                                       "h":  4
+                                   },
+                       "datasource":  {
+                                          "type":  "prometheus",
+                                          "uid":  "prometheus"
+                                      },
+                       "targets":  [
+                                       {
+                                           "refId":  "A",
+                                           "expr":  "100 * (sum(rate(http_server_request_duration_seconds_count{service_name=\"quattrolingo-api\",http_response_status_code=~\"5..\"}[1m])) or vector(0)) / sum(rate(http_server_request_duration_seconds_count{service_name=\"quattrolingo-api\"}[1m]))",
+                                           "instant":  true
+                                       }
+                                   ],
+                       "fieldConfig":  {
+                                           "defaults":  {
+                                                            "unit":  "percent",
+                                                            "decimals":  2,
+                                                            "thresholds":  {
+                                                                               "mode":  "absolute",
+                                                                               "steps":  [
+                                                                                             {
+                                                                                                 "color":  "green",
+                                                                                                 "value":  null
+                                                                                             },
+                                                                                             {
+                                                                                                 "color":  "red",
+                                                                                                 "value":  5
+                                                                                             }
+                                                                                         ]
+                                                                           }
+                                                        },
+                                           "overrides":  [
+
+                                                         ]
+                                       }
+                   },
+                   {
+                       "id":  3,
+                       "title":  "p95 latency",
+                       "type":  "stat",
+                       "gridPos":  {
+                                       "x":  12,
+                                       "y":  0,
+                                       "w":  6,
+                                       "h":  4
+                                   },
+                       "datasource":  {
+                                          "type":  "prometheus",
+                                          "uid":  "prometheus"
+                                      },
+                       "targets":  [
+                                       {
+                                           "refId":  "A",
+                                           "expr":  "histogram_quantile(0.95, sum by (le) (rate(http_server_request_duration_seconds_bucket{service_name=\"quattrolingo-api\"}[1m])))",
+                                           "instant":  true
+                                       }
+                                   ],
+                       "fieldConfig":  {
+                                           "defaults":  {
+                                                            "unit":  "s",
+                                                            "thresholds":  {
+                                                                               "mode":  "absolute",
+                                                                               "steps":  [
+                                                                                             {
+                                                                                                 "color":  "green",
+                                                                                                 "value":  null
+                                                                                             },
+                                                                                             {
+                                                                                                 "color":  "red",
+                                                                                                 "value":  1
+                                                                                             }
+                                                                                         ]
+                                                                           }
+                                                        },
+                                           "overrides":  [
+
+                                                         ]
+                                       }
+                   },
+                   {
+                       "id":  4,
+                       "title":  "Active alerts",
+                       "type":  "stat",
+                       "gridPos":  {
+                                       "x":  18,
+                                       "y":  0,
+                                       "w":  6,
+                                       "h":  4
+                                   },
+                       "datasource":  {
+                                          "type":  "prometheus",
+                                          "uid":  "prometheus"
+                                      },
+                       "targets":  [
+                                       {
+                                           "refId":  "A",
+                                           "expr":  "sum(ALERTS{alertstate=\"firing\"}) or vector(0)",
+                                           "instant":  true
+                                       }
+                                   ],
+                       "fieldConfig":  {
+                                           "defaults":  {
+                                                            "decimals":  0,
+                                                            "thresholds":  {
+                                                                               "mode":  "absolute",
+                                                                               "steps":  [
+                                                                                             {
+                                                                                                 "color":  "green",
+                                                                                                 "value":  null
+                                                                                             },
+                                                                                             {
+                                                                                                 "color":  "red",
+                                                                                                 "value":  1
+                                                                                             }
+                                                                                         ]
+                                                                           }
+                                                        },
+                                           "overrides":  [
+
+                                                         ]
+                                       }
+                   },
+                   {
+                       "id":  5,
+                       "title":  "Backend liveness",
+                       "type":  "stat",
+                       "gridPos":  {
+                                       "x":  0,
+                                       "y":  4,
+                                       "w":  12,
+                                       "h":  4
+                                   },
+                       "datasource":  {
+                                          "type":  "prometheus",
+                                          "uid":  "prometheus"
+                                      },
+                       "targets":  [
+                                       {
+                                           "refId":  "A",
+                                           "expr":  "probe_success{job=\"quattrolingo-health\",check=\"liveness\"}",
+                                           "instant":  true
+                                       }
+                                   ],
+                       "fieldConfig":  {
+                                           "defaults":  {
+                                                            "mappings":  [
+                                                                             {
+                                                                                 "type":  "value",
+                                                                                 "options":  {
+                                                                                                 "0":  {
+                                                                                                           "text":  "Unavailable",
+                                                                                                           "color":  "red"
+                                                                                                       },
+                                                                                                 "1":  {
+                                                                                                           "text":  "Healthy",
+                                                                                                           "color":  "green"
+                                                                                                       }
+                                                                                             }
+                                                                             }
+                                                                         ]
+                                                        },
+                                           "overrides":  [
+
+                                                         ]
+                                       },
+                       "options":  {
+                                       "colorMode":  "background"
+                                   }
+                   },
+                   {
+                       "id":  6,
+                       "title":  "Backend readiness",
+                       "type":  "stat",
+                       "gridPos":  {
+                                       "x":  12,
+                                       "y":  4,
+                                       "w":  12,
+                                       "h":  4
+                                   },
+                       "datasource":  {
+                                          "type":  "prometheus",
+                                          "uid":  "prometheus"
+                                      },
+                       "targets":  [
+                                       {
+                                           "refId":  "A",
+                                           "expr":  "probe_success{job=\"quattrolingo-health\",check=\"readiness\"}",
+                                           "instant":  true
+                                       }
+                                   ],
+                       "fieldConfig":  {
+                                           "defaults":  {
+                                                            "mappings":  [
+                                                                             {
+                                                                                 "type":  "value",
+                                                                                 "options":  {
+                                                                                                 "0":  {
+                                                                                                           "text":  "Not ready",
+                                                                                                           "color":  "red"
+                                                                                                       },
+                                                                                                 "1":  {
+                                                                                                           "text":  "Ready",
+                                                                                                           "color":  "green"
+                                                                                                       }
+                                                                                             }
+                                                                             }
+                                                                         ]
+                                                        },
+                                           "overrides":  [
+
+                                                         ]
+                                       },
+                       "options":  {
+                                       "colorMode":  "background"
+                                   }
+                   },
+                   {
+                       "id":  7,
+                       "title":  "Requests by route",
+                       "type":  "timeseries",
+                       "gridPos":  {
+                                       "x":  0,
+                                       "y":  8,
+                                       "w":  12,
+                                       "h":  8
+                                   },
+                       "datasource":  {
+                                          "type":  "prometheus",
+                                          "uid":  "prometheus"
+                                      },
+                       "targets":  [
+                                       {
+                                           "refId":  "A",
+                                           "expr":  "sum by (http_route) (rate(http_server_request_duration_seconds_count{service_name=\"quattrolingo-api\"}[1m]))",
+                                           "legendFormat":  "{{http_route}}"
+                                       }
+                                   ],
+                       "fieldConfig":  {
+                                           "defaults":  {
+                                                            "unit":  "reqps"
+                                                        },
+                                           "overrides":  [
+
+                                                         ]
+                                       }
+                   },
+                   {
+                       "id":  8,
+                       "title":  "Requests by status code",
+                       "type":  "timeseries",
+                       "gridPos":  {
+                                       "x":  12,
+                                       "y":  8,
+                                       "w":  12,
+                                       "h":  8
+                                   },
+                       "datasource":  {
+                                          "type":  "prometheus",
+                                          "uid":  "prometheus"
+                                      },
+                       "targets":  [
+                                       {
+                                           "refId":  "A",
+                                           "expr":  "sum by (http_response_status_code) (rate(http_server_request_duration_seconds_count{service_name=\"quattrolingo-api\"}[1m]))",
+                                           "legendFormat":  "HTTP {{http_response_status_code}}"
+                                       }
+                                   ],
+                       "fieldConfig":  {
+                                           "defaults":  {
+                                                            "unit":  "reqps"
+                                                        },
+                                           "overrides":  [
+
+                                                         ]
+                                       }
+                   },
+                   {
+                       "id":  9,
+                       "title":  "Request latency",
+                       "type":  "timeseries",
+                       "gridPos":  {
+                                       "x":  0,
+                                       "y":  16,
+                                       "w":  12,
+                                       "h":  8
+                                   },
+                       "datasource":  {
+                                          "type":  "prometheus",
+                                          "uid":  "prometheus"
+                                      },
+                       "targets":  [
+                                       {
+                                           "refId":  "A",
+                                           "expr":  "histogram_quantile(0.50, sum by (le) (rate(http_server_request_duration_seconds_bucket{service_name=\"quattrolingo-api\"}[1m])))",
+                                           "legendFormat":  "p50"
+                                       },
+                                       {
+                                           "refId":  "B",
+                                           "expr":  "histogram_quantile(0.95, sum by (le) (rate(http_server_request_duration_seconds_bucket{service_name=\"quattrolingo-api\"}[1m])))",
+                                           "legendFormat":  "p95"
+                                       },
+                                       {
+                                           "refId":  "C",
+                                           "expr":  "histogram_quantile(0.99, sum by (le) (rate(http_server_request_duration_seconds_bucket{service_name=\"quattrolingo-api\"}[1m])))",
+                                           "legendFormat":  "p99"
+                                       },
+                                       {
+                                           "refId":  "D",
+                                           "expr":  "sum(rate(http_server_request_duration_seconds_sum{service_name=\"quattrolingo-api\"}[1m])) / sum(rate(http_server_request_duration_seconds_count{service_name=\"quattrolingo-api\"}[1m]))",
+                                           "legendFormat":  "Average"
+                                       }
+                                   ],
+                       "fieldConfig":  {
+                                           "defaults":  {
+                                                            "unit":  "s"
+                                                        },
+                                           "overrides":  [
+
+                                                         ]
+                                       }
+                   },
+                   {
+                       "id":  10,
+                       "title":  "Active HTTP requests",
+                       "type":  "timeseries",
+                       "gridPos":  {
+                                       "x":  12,
+                                       "y":  16,
+                                       "w":  12,
+                                       "h":  8
+                                   },
+                       "datasource":  {
+                                          "type":  "prometheus",
+                                          "uid":  "prometheus"
+                                      },
+                       "targets":  [
+                                       {
+                                           "refId":  "A",
+                                           "expr":  "sum(http_server_active_requests{service_name=\"quattrolingo-api\"})",
+                                           "legendFormat":  "Active requests"
+                                       }
+                                   ]
+                   },
+                   {
+                       "id":  11,
+                       "title":  ".NET memory usage",
+                       "type":  "timeseries",
+                       "gridPos":  {
+                                       "x":  0,
+                                       "y":  24,
+                                       "w":  12,
+                                       "h":  8
+                                   },
+                       "datasource":  {
+                                          "type":  "prometheus",
+                                          "uid":  "prometheus"
+                                      },
+                       "targets":  [
+                                       {
+                                           "refId":  "A",
+                                           "expr":  "sum(dotnet_process_memory_working_set_bytes{service_name=\"quattrolingo-api\"})",
+                                           "legendFormat":  "Working set"
+                                       }
+                                   ],
+                       "fieldConfig":  {
+                                           "defaults":  {
+                                                            "unit":  "bytes"
+                                                        },
+                                           "overrides":  [
+
+                                                         ]
+                                       }
+                   },
+                   {
+                       "id":  12,
+                       "title":  "Garbage collections",
+                       "type":  "timeseries",
+                       "gridPos":  {
+                                       "x":  12,
+                                       "y":  24,
+                                       "w":  12,
+                                       "h":  8
+                                   },
+                       "datasource":  {
+                                          "type":  "prometheus",
+                                          "uid":  "prometheus"
+                                      },
+                       "targets":  [
+                                       {
+                                           "refId":  "A",
+                                           "expr":  "sum by (dotnet_gc_generation) (rate(dotnet_gc_collections_total{service_name=\"quattrolingo-api\"}[1m]))",
+                                           "legendFormat":  "{{dotnet_gc_generation}}"
+                                       }
+                                   ]
+                   },
+                   {
+                       "id":  13,
+                       "title":  "Health history",
+                       "type":  "timeseries",
+                       "gridPos":  {
+                                       "x":  0,
+                                       "y":  32,
+                                       "w":  12,
+                                       "h":  8
+                                   },
+                       "datasource":  {
+                                          "type":  "prometheus",
+                                          "uid":  "prometheus"
+                                      },
+                       "targets":  [
+                                       {
+                                           "refId":  "A",
+                                           "expr":  "probe_success{job=\"quattrolingo-health\"}",
+                                           "legendFormat":  "{{check}}"
+                                       }
+                                   ],
+                       "fieldConfig":  {
+                                           "defaults":  {
+                                                            "min":  0,
+                                                            "max":  1
+                                                        },
+                                           "overrides":  [
+
+                                                         ]
+                                       }
+                   },
+                   {
+                       "id":  14,
+                       "title":  "Prometheus alert states",
+                       "type":  "table",
+                       "gridPos":  {
+                                       "x":  12,
+                                       "y":  32,
+                                       "w":  12,
+                                       "h":  8
+                                   },
+                       "datasource":  {
+                                          "type":  "prometheus",
+                                          "uid":  "prometheus"
+                                      },
+                       "targets":  [
+                                       {
+                                           "refId":  "A",
+                                           "expr":  "ALERTS",
+                                           "instant":  true,
+                                           "format":  "table"
+                                       }
+                                   ]
+                   },
+                   {
+                       "fieldConfig":  {
+                                           "defaults":  {
+                                                            "min":  0,
+                                                            "unit":  "short"
+                                                        },
+                                           "overrides":  [
+
+                                                         ]
+                                       },
+                       "id":  15,
+                       "gridPos":  {
+                                       "y":  40,
+                                       "w":  6,
+                                       "h":  4,
+                                       "x":  0
+                                   },
+                       "datasource":  {
+                                          "type":  "prometheus",
+                                          "uid":  "prometheus"
+                                      },
+                       "title":  "Games started",
+                       "targets":  [
+                                       {
+                                           "instant":  true,
+                                           "expr":  "sum(quattrolingo_games_started_total{service_name=\"quattrolingo-api\"})",
+                                           "refId":  "A"
+                                       }
+                                   ],
+                       "type":  "stat",
+                       "description":  "Multiplayer games started since the backend started."
+                   },
+                   {
+                       "fieldConfig":  {
+                                           "defaults":  {
+                                                            "min":  0,
+                                                            "unit":  "short"
+                                                        },
+                                           "overrides":  [
+
+                                                         ]
+                                       },
+                       "id":  16,
+                       "gridPos":  {
+                                       "y":  40,
+                                       "w":  6,
+                                       "h":  4,
+                                       "x":  6
+                                   },
+                       "datasource":  {
+                                          "type":  "prometheus",
+                                          "uid":  "prometheus"
+                                      },
+                       "title":  "Games completed",
+                       "targets":  [
+                                       {
+                                           "instant":  true,
+                                           "expr":  "sum(quattrolingo_games_completed_total{service_name=\"quattrolingo-api\"})",
+                                           "refId":  "A"
+                                       }
+                                   ],
+                       "type":  "stat",
+                       "description":  "Multiplayer games completed since the backend started."
+                   },
+                   {
+                       "fieldConfig":  {
+                                           "defaults":  {
+                                                            "min":  0,
+                                                            "unit":  "short"
+                                                        },
+                                           "overrides":  [
+
+                                                         ]
+                                       },
+                       "id":  17,
+                       "gridPos":  {
+                                       "y":  40,
+                                       "w":  6,
+                                       "h":  4,
+                                       "x":  12
+                                   },
+                       "datasource":  {
+                                          "type":  "prometheus",
+                                          "uid":  "prometheus"
+                                      },
+                       "title":  "Multiplayer answers",
+                       "targets":  [
+                                       {
+                                           "instant":  true,
+                                           "expr":  "sum(quattrolingo_games_answers_total{service_name=\"quattrolingo-api\"})",
+                                           "refId":  "A"
+                                       }
+                                   ],
+                       "type":  "stat",
+                       "description":  "Total accepted multiplayer answers."
+                   },
+                   {
+                       "fieldConfig":  {
+                                           "defaults":  {
+                                                            "min":  0,
+                                                            "unit":  "short"
+                                                        },
+                                           "overrides":  [
+
+                                                         ]
+                                       },
+                       "id":  18,
+                       "gridPos":  {
+                                       "y":  40,
+                                       "w":  6,
+                                       "h":  4,
+                                       "x":  18
+                                   },
+                       "datasource":  {
+                                          "type":  "prometheus",
+                                          "uid":  "prometheus"
+                                      },
+                       "title":  "Practice answers",
+                       "targets":  [
+                                       {
+                                           "instant":  true,
+                                           "expr":  "sum(quattrolingo_practice_answers_total{service_name=\"quattrolingo-api\"})",
+                                           "refId":  "A"
+                                       }
+                                   ],
+                       "type":  "stat",
+                       "description":  "Total validated practice answers."
+                   },
+                   {
+                       "fieldConfig":  {
+                                           "defaults":  {
+                                                            "min":  0,
+                                                            "unit":  "short"
+                                                        },
+                                           "overrides":  [
+
+                                                         ]
+                                       },
+                       "id":  19,
+                       "gridPos":  {
+                                       "y":  44,
+                                       "w":  12,
+                                       "h":  8,
+                                       "x":  0
+                                   },
+                       "datasource":  {
+                                          "type":  "prometheus",
+                                          "uid":  "prometheus"
+                                      },
+                       "title":  "Answers per minute",
+                       "targets":  [
+                                       {
+                                           "legendFormat":  "Multiplayer",
+                                           "expr":  "60 * sum(rate(quattrolingo_games_answers_total{service_name=\"quattrolingo-api\"}[1m]))",
+                                           "refId":  "A"
+                                       },
+                                       {
+                                           "legendFormat":  "Practice",
+                                           "expr":  "60 * sum(rate(quattrolingo_practice_answers_total{service_name=\"quattrolingo-api\"}[1m]))",
+                                           "refId":  "B"
+                                       }
+                                   ],
+                       "type":  "timeseries",
+                       "description":  "Rate of multiplayer and practice answers per minute."
+                   },
+                   {
+                       "fieldConfig":  {
+                                           "defaults":  {
+                                                            "min":  0,
+                                                            "unit":  "percent"
+                                                        },
+                                           "overrides":  [
+
+                                                         ]
+                                       },
+                       "id":  20,
+                       "gridPos":  {
+                                       "y":  44,
+                                       "w":  12,
+                                       "h":  8,
+                                       "x":  12
+                                   },
+                       "datasource":  {
+                                          "type":  "prometheus",
+                                          "uid":  "prometheus"
+                                      },
+                       "title":  "CPU usage",
+                       "targets":  [
+                                       {
+                                           "legendFormat":  "CPU usage",
+                                           "expr":  "100 * sum(rate(dotnet_process_cpu_time_seconds_total{service_name=\"quattrolingo-api\"}[1m]))",
+                                           "refId":  "A"
+                                       }
+                                   ],
+                       "type":  "timeseries",
+                       "description":  "Backend CPU consumption relative to one logical CPU. Can exceed 100%."
+                   },
+                   {
+                       "fieldConfig":  {
+                                           "defaults":  {
+                                                            "min":  0,
+                                                            "unit":  "short"
+                                                        },
+                                           "overrides":  [
+
+                                                         ]
+                                       },
+                       "id":  21,
+                       "gridPos":  {
+                                       "y":  52,
+                                       "w":  12,
+                                       "h":  8,
+                                       "x":  0
+                                   },
+                       "datasource":  {
+                                          "type":  "prometheus",
+                                          "uid":  "prometheus"
+                                      },
+                       "title":  "Database connections",
+                       "targets":  [
+                                       {
+                                           "legendFormat":  "{{state}}",
+                                            "expr": "sum by (state) (db_client_connection_count{service_name=\"quattrolingo-api\"})",                                           "refId":  "A"
+                                       }
+                                   ],
+                       "type":  "timeseries",
+                       "description":  "PostgreSQL connection pool usage by connection state."
+                   },
+                   {
+                       "fieldConfig":  {
+                                           "defaults":  {
+                                                            "min":  0,
+                                                            "unit":  "s"
+                                                        },
+                                           "overrides":  [
+
+                                                         ]
+                                       },
+                       "id":  22,
+                       "gridPos":  {
+                                       "y":  52,
+                                       "w":  12,
+                                       "h":  8,
+                                       "x":  12
+                                   },
+                       "datasource":  {
+                                          "type":  "prometheus",
+                                          "uid":  "prometheus"
+                                      },
+                       "title":  "Database query duration",
+                       "targets":  [
+                                       {
+                                           "legendFormat":  "p95",
+                                           "expr":  "histogram_quantile(0.95, sum by (le) (rate(db_client_operation_duration_seconds_bucket{service_name=\"quattrolingo-api\"}[1m])))",
+                                           "refId":  "A"
+                                       }
+                                   ],
+                       "type":  "timeseries",
+                       "description":  "95th percentile of database operation duration."
+                   }
+               ]
+}

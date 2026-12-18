@@ -4,6 +4,7 @@ using QuattroLingo.DTOs.Request;
 using QuattroLingo.Entities;
 using QuattroLingo.Exceptions;
 using QuattroLingo.Services;
+using QuattroLingo.Tests.Helpers;
 
 namespace QuattroLingo.Tests.Services
 {
@@ -372,6 +373,38 @@ namespace QuattroLingo.Tests.Services
             Assert.Equal("French", lang.Name);
         }
 
+        [Theory]
+        [InlineData(101)]
+        [InlineData(102)]
+        public async Task CheckAnswer_ValidAnswer_RecordsMetric(
+            int answerOptionId)
+        {
+            using var metrics = new MetricRecorder();
+
+            var request = new PracticeAnswerRequest(
+                1, 10, answerOptionId);
+
+            await _service.CheckAnswerAsync(request, TestUserId);
+
+            Assert.Equal(
+                1L,
+                metrics.GetCount("quattrolingo.practice.answers"));
+        }
+
+        [Fact]
+        public async Task CheckAnswer_InvalidAnswer_DoesNotRecordMetric()
+        {
+            using var metrics = new MetricRecorder();
+
+            var request = new PracticeAnswerRequest(1, 10, 201);
+
+            await Assert.ThrowsAsync<ValidationException>(
+                () => _service.CheckAnswerAsync(request, TestUserId));
+
+            Assert.Equal(
+                0L,
+                metrics.GetCount("quattrolingo.practice.answers"));
+        }
         public void Dispose()
         {
             _context.Dispose();

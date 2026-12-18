@@ -1,3 +1,4 @@
+
 using Microsoft.EntityFrameworkCore;
 using QuattroLingo.Data;
 using QuattroLingo.DTOs.Request;
@@ -99,8 +100,11 @@ namespace QuattroLingo.Services
 
             if (question.CardId is { } cardId)
             {
-                await CardStats.RecordAnswerAsync(db, cardId, selectedAnswer.IsCorrect, DateTimeOffset.UtcNow);
+                await CardStats.RecordAnswerAsync(
+                    db, cardId, selectedAnswer.IsCorrect, DateTimeOffset.UtcNow);
             }
+
+            GameMetrics.PracticeAnswers.Add(1);
 
             return new PracticeAnswerResponse(
                 selectedAnswer.IsCorrect,
