@@ -6,6 +6,13 @@ import "../styles/game.css";
 import PracticeResults from "../pages/practice_results";
 import { useNotification } from "../components/notification";
 
+export interface PracticeMistake {
+    questionId: number;
+    questionText: string;
+    selectedAnswer: string;
+    correctAnswer: string;
+}
+
 export default function PracticePlay() {
     const { id } = useParams<{ id: string }>();
     const navigate = useNavigate();
@@ -17,6 +24,7 @@ export default function PracticePlay() {
     const [answerResult, setAnswerResult] = useState<PracticeAnswerResponse | null>(null);
     const [isChecking, setIsChecking] = useState(false);
     const [correctAnswers, setCorrectAnswers] = useState(0);
+    const [mistakes, setMistakes] = useState<PracticeMistake[]>([]);
     const [isFinished, setIsFinished] = useState(false);
 
     useEffect(() => {
@@ -49,6 +57,26 @@ export default function PracticePlay() {
             setAnswerResult(response.data);
             if (response.data.isCorrect) {
                 setCorrectAnswers((prev) => prev + 1);
+            } else {
+                const selectedAnswer = currentQuestion.answerOptions.find(
+                    (option) => option.id === selectedAnswerId
+                );
+
+                const correctAnswer = currentQuestion.answerOptions.find(
+                    (option) => option.id === response.data.correctAnswerOptionId
+                );
+
+                if (selectedAnswer && correctAnswer) {
+                    setMistakes((prev) => [
+                        ...prev,
+                        {
+                            questionId: currentQuestion.id,
+                            questionText: currentQuestion.text,
+                            selectedAnswer: selectedAnswer.text,
+                            correctAnswer: correctAnswer.text,
+                        },
+                    ]);
+                }
             }
         } catch (error) {
             console.error("Failed to check practice answer:", error);
@@ -90,6 +118,7 @@ export default function PracticePlay() {
                         <PracticeResults
                             correctAnswers={correctAnswers}
                             totalQuestions={quiz.questions.length}
+                            mistakes={mistakes}
                         />
                     ) : currentQuestion ? (
                         <>
