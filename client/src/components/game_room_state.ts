@@ -139,6 +139,7 @@ export interface GameRoomContextValue {
     startGame: () => Promise<void>;
     submitAnswer: (optionId: number) => Promise<void>;
     leaveRoom: () => Promise<void>;
+    removePlayer: (participantId: number) => Promise<void>;
     /** Set before leaving on purpose, so our own GameCancelled is not shown as "room closed". */
     setLeaving: (value: boolean) => void;
 }

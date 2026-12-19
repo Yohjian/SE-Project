@@ -7,10 +7,27 @@ import { useGameRoom } from "../components/game_room_state";
 import "../styles/game.css";
 
 export default function GameLobby() {
-    const { code, state, startGame, leaveRoom, setLeaving } = useGameRoom();
+    const { code, state, startGame, leaveRoom, setLeaving, removePlayer } = useGameRoom();
     const navigate = useNavigate();
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState("");
+
+    const handleRemovePlayer = async (participantId: number) => {
+        setBusy(true);
+        setError("");
+
+        try {
+            await removePlayer(participantId);
+        } catch (e) {
+            setError(
+                e instanceof Error
+                    ? e.message
+                    : "Could not remove the player."
+            );
+        } finally {
+            setBusy(false);
+        }
+    };
 
     const handleStart = async () => {
         setBusy(true);
@@ -76,6 +93,16 @@ export default function GameLobby() {
                         >
                             {p.name}
                             {state.me?.id === p.id && " (you)"}
+                            {state.isHost && (
+                                <button
+                                    type="button"
+                                    className="btn btn-secondary"
+                                    onClick={() => void handleRemovePlayer(p.id)}
+                                    disabled={busy}
+                                >
+                                    Remove
+                                </button>
+                            )}
                         </li>
                     ))}
                 </ul>

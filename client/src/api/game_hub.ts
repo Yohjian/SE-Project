@@ -18,6 +18,7 @@ export interface GameHubHandlers {
     onSnapshot?: (snapshot: RoomSnapshot) => void; // first join and every reconnect
     onPlayerJoined?: (player: PlayerInfo) => void;
     onPlayerLeft?: (participantId: number) => void;
+    onPlayerRemoved?: () => void;
     onGameStarted?: (info: GameStartedInfo) => void;
     onQuestionStarted?: (question: QuestionInfo) => void;
     onQuestionEnded?: (result: QuestionResult) => void;
@@ -97,6 +98,9 @@ export class GameHub {
 
     leaveRoom = () => this.connection.invoke("LeaveRoom");
 
+    removePlayer = (participantId: number) =>
+    this.connection.invoke("RemovePlayer", participantId);
+
     async stop() {
         if (this.connection.state !== HubConnectionState.Disconnected) {
             await this.connection.stop();
@@ -118,6 +122,7 @@ export class GameHub {
         c.on("PlayerJoined", (p: PlayerInfo) => h.onPlayerJoined?.(p));
         c.on("PlayerLeft", (e: { participantId: number }) =>
             h.onPlayerLeft?.(e.participantId));
+        c.on("PlayerRemoved", () => h.onPlayerRemoved?.());
         c.on("GameStarted", (e: GameStartedInfo) => h.onGameStarted?.(e));
         c.on("QuestionStarted", (q: QuestionInfo) => h.onQuestionStarted?.(q));
         c.on("QuestionEnded", (r: QuestionResult) => h.onQuestionEnded?.(r));

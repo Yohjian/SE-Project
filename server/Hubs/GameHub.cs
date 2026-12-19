@@ -41,6 +41,9 @@ namespace QuattroLingo.Hubs
 
         public Task LeaveRoom() => games.LeaveAsync(Context.ConnectionId);
 
+        public Task RemovePlayer(int participantId) =>
+            games.RemovePlayerAsync(Context.ConnectionId, participantId);
+
         public override async Task OnDisconnectedAsync(Exception? exception)
         {
             await games.DisconnectAsync(Context.ConnectionId);
