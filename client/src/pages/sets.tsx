@@ -4,8 +4,9 @@ import { getErrorMessages } from "../api/auth";
 import { cardApi, setApi, setFolderApi } from "../api/client";
 import type { CardResponse, SetFolder, SetSummary } from "../api/types";
 import { useNotification } from "../components/notification";
-import CreateSetModal from "../components/sets/create_set_modal";
-import RenameFolderModal from "../components/sets/rename_folder_modal";
+import CreateSetModal from "../components/modals/create_set_modal";
+import RenameFolderModal from "../components/modals/rename_folder_modal";
+import ConfirmationModal from "../components/modals/confirmation_modal";
 import SetCardList from "../components/sets/set_card_list";
 import SetFolderSidebar from "../components/sets/set_folder_sidebar";
 import { downloadBlob, filenameFromHeader } from "../utils/download";
@@ -17,18 +18,16 @@ export default function Sets() {
     const [sets, setSets] = useState<SetSummary[]>([]);
     const [folders, setFolders] = useState<SetFolder[]>([]);
 
-    const [selectedFolderId, setSelectedFolderId] = useState<number | null>(
-        null,
-    );
+    const [selectedFolderId, setSelectedFolderId] = useState<number | null>(null);
     const [selectedSetId, setSelectedSetId] = useState<number | null>(null);
 
-    const [expandedFolders, setExpandedFolders] = useState<Set<number>>(
-        new Set(),
-    );
+    const [expandedFolders, setExpandedFolders] = useState<Set<number>>(new Set());
 
-    const [renamingFolder, setRenamingFolder] = useState<SetFolder | null>(
-        null,
-    );
+    const [renamingFolder, setRenamingFolder] = useState<SetFolder | null>(null);
+
+    const [folderToDelete, setFolderToDelete] = useState<SetFolder | null>(null);
+    const [setToDelete, setSetToDelete] = useState<number | null>(null);
+    const [isDeleting, setIsDeleting] = useState(false);
 
     const [isAddingSet, setIsAddingSet] = useState(false);
     const [newSetFolderId, setNewSetFolderId] = useState<number | null>(null);
@@ -220,8 +219,6 @@ export default function Sets() {
     };
 
     const handleDeleteFolder = async (folder: SetFolder) => {
-        if (!confirm(`Delete "${folder.name}" and all its sets and cards?`)) return;
-
         try {
             await setFolderApi.delete(folder.id);
 
@@ -288,7 +285,6 @@ export default function Sets() {
     };
 
     const handleDeleteSet = async (setId: number) => {
-        if (!confirm("Delete this set and all its cards?")) return;
 
         try {
             await setApi.delete(setId);
@@ -442,6 +438,51 @@ export default function Sets() {
 
     return (
         <>
+        {folderToDelete !== null && (
+            <ConfirmationModal
+                title="Delete folder?"
+                message={`"${folderToDelete.name}" and all its sets and cards will be permanently deleted. This cannot be undone.`}
+                confirmText="Delete folder"
+                isDangerous
+                isSaving={isDeleting}
+                onCancel={() => setFolderToDelete(null)}
+                onConfirm={async () => {
+                    if (isDeleting) return;
+
+                    setIsDeleting(true);
+
+                    try {
+                        await handleDeleteFolder(folderToDelete);
+                        setFolderToDelete(null);
+                    } finally {
+                        setIsDeleting(false);
+                    }
+                }}
+            />
+        )}
+
+        {setToDelete !== null && (
+            <ConfirmationModal
+                title="Delete set?"
+                message="This set and all its cards will be permanently deleted. This cannot be undone."
+                confirmText="Delete set"
+                isDangerous
+                isSaving={isDeleting}
+                onCancel={() => setSetToDelete(null)}
+                onConfirm={async () => {
+                    if (isDeleting) return;
+
+                    setIsDeleting(true);
+
+                    try {
+                        await handleDeleteSet(setToDelete);
+                        setSetToDelete(null);
+                    } finally {
+                        setIsDeleting(false);
+                    }
+                }}
+            />
+        )}
             {isAddingSet && (
                 <CreateSetModal
                     folders={folders}
@@ -474,9 +515,9 @@ export default function Sets() {
                         toggleFolder(folderId);
                     }}
                     onRenameFolder={setRenamingFolder}
-                    onDeleteFolder={handleDeleteFolder}
+                    onDeleteFolder={setFolderToDelete}
                     onSelectSet={selectSet}
-                    onDeleteSet={handleDeleteSet}
+                    onDeleteSet={setSetToDelete}
                 />
 
                 <div className="sets-content">
