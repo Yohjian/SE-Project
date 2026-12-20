@@ -145,6 +145,52 @@ namespace QuattroLingo.Services
             }
         }
 
+        public async Task RemovePlayerAsync(string connectionId, int participantId)
+        {
+            var (game, info) = RequireConnection(connectionId);
+
+            if (info.ParticipantId is not null)
+            {
+                throw new ForbiddenException(
+                    "Only the host can remove players.");
+            }
+
+            using (await game.LockAsync())
+            {
+                if (game.Phase != GamePhase.Waiting)
+                {
+                    throw new ConflictException(
+                        "Players can only be removed before the game starts.");
+                }
+
+                if (!game.Players.ContainsKey(participantId))
+                {
+                    throw new NotFoundException("Player not found.");
+                }
+
+                await WithRoomsAsync(
+                    rooms => rooms.RemoveParticipantAsync(participantId));
+
+                game.Players.Remove(participantId);
+
+                foreach (var connection in _connections.Where(c =>
+                    c.Value.JoinCode == game.JoinCode &&
+                    c.Value.ParticipantId == participantId).ToList())
+                {
+                    _connections.TryRemove(connection.Key, out _);
+
+                    await _notifier.RemoveFromRoomAsync(
+                        connection.Key, game.JoinCode);
+
+                    await _notifier.PlayerRemovedAsync(connection.Key);
+                }
+
+                UpdateEmptiness(game, _time.GetUtcNow());
+            }
+
+            await _notifier.PlayerLeftAsync(game.JoinCode, participantId);
+        }
+
         public async Task DisconnectAsync(string connectionId)
         {
             if (!_connections.TryRemove(connectionId, out var info)) return;

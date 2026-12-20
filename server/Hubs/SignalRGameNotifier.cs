@@ -23,6 +23,9 @@ namespace QuattroLingo.Hubs
         public Task PlayerLeftAsync(string joinCode, int participantId) =>
             Send(joinCode, "PlayerLeft", new { participantId });
 
+        public Task PlayerRemovedAsync(string connectionId) =>
+            hub.Clients.Client(connectionId).SendAsync("PlayerRemoved");
+
         public Task GameStartedAsync(string joinCode, int totalQuestions, int startsInMs) =>
             Send(joinCode, "GameStarted", new { totalQuestions, startsInMs });
 

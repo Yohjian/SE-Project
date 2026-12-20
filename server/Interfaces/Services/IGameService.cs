@@ -8,6 +8,7 @@ namespace QuattroLingo.Interfaces.Services
         Task StartAsync(string connectionId);
         Task SubmitAnswerAsync(string connectionId, int questionIndex, int optionId);
         Task LeaveAsync(string connectionId);
+        Task RemovePlayerAsync(string connectionId, int participantId);
         Task DisconnectAsync(string connectionId);
 
         /// <summary>Housekeeping pass, called periodically by a background service.</summary>

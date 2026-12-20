@@ -59,6 +59,7 @@ namespace QuattroLingo.Tests.Services
             public Task RemoveFromRoomAsync(string connectionId, string joinCode) => Record($"RemoveFromRoom:{connectionId}");
             public Task PlayerJoinedAsync(string joinCode, PlayerInfo player) => Record($"PlayerJoined:{player.Name}");
             public Task PlayerLeftAsync(string joinCode, int participantId) => Record($"PlayerLeft:{participantId}");
+            public Task PlayerRemovedAsync(string connectionId) => Record($"PlayerRemoved:{connectionId}");
             public Task GameStartedAsync(string joinCode, int totalQuestions, int startsInMs) => Record("GameStarted");
 
             public Task QuestionStartedAsync(string joinCode, QuestionInfo question)
@@ -772,6 +773,76 @@ namespace QuattroLingo.Tests.Services
             Assert.Equal(
                 2L,
                 metrics.GetCount("quattrolingo.games.answers"));
+        }
+
+        [Fact]
+        public async Task RemovePlayer_ByHost_WhileWaiting_RemovesParticipant()
+        {
+            var h = new Harness(["Anna", "Bob"], 1);
+
+            await h.JoinHost();
+            await h.JoinPlayer("Anna");
+            await h.JoinPlayer("Bob");
+
+            await h.Service.RemovePlayerAsync("c-host", 1);
+
+            await h.Rooms.Received(1).RemoveParticipantAsync(1);
+
+            Assert.Contains("PlayerLeft:1", h.Notifier.Events);
+            Assert.Contains("PlayerRemoved:c-Anna", h.Notifier.Events);
+            Assert.Contains("RemoveFromRoom:c-Anna", h.Notifier.Events);
+
+            Assert.DoesNotContain("PlayerRemoved:c-Bob", h.Notifier.Events);
+
+            var snapshot = await h.JoinHost("c-host-2");
+
+            Assert.Single(snapshot.Players);
+            Assert.Equal("Bob", snapshot.Players.Single().Name);
+        }
+
+        [Fact]
+        public async Task RemovePlayer_ByNonHost_ThrowsForbidden()
+        {
+            var h = new Harness(["Anna", "Bob"], 1);
+
+            await h.JoinHost();
+            await h.JoinPlayer("Anna");
+            await h.JoinPlayer("Bob");
+
+            await Assert.ThrowsAsync<ForbiddenException>(
+                () => h.Service.RemovePlayerAsync("c-Anna", 2));
+
+            await h.Rooms.DidNotReceive()
+                .RemoveParticipantAsync(Arg.Any<int>());
+        }
+
+        [Fact]
+        public async Task RemovePlayer_AfterGameStarted_ThrowsConflict()
+        {
+            var h = new Harness(["Anna", "Bob"], 1);
+
+            await h.StartAndOpenFirstQuestionAsync();
+
+            await Assert.ThrowsAsync<ConflictException>(
+                () => h.Service.RemovePlayerAsync("c-host", 1));
+
+            await h.Rooms.DidNotReceive()
+                .RemoveParticipantAsync(Arg.Any<int>());
+        }
+
+        [Fact]
+        public async Task RemovePlayer_UnknownParticipant_ThrowsNotFound()
+        {
+            var h = new Harness(["Anna"], 1);
+
+            await h.JoinHost();
+            await h.JoinPlayer("Anna");
+
+            await Assert.ThrowsAsync<NotFoundException>(
+                () => h.Service.RemovePlayerAsync("c-host", 999));
+
+            await h.Rooms.DidNotReceive()
+                .RemoveParticipantAsync(Arg.Any<int>());
         }
     }
 }
