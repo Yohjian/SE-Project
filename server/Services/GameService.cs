@@ -247,9 +247,9 @@ namespace QuattroLingo.Services
                 throw;
             }
 
+            GameMetrics.GamesStarted.Add(1);
             await _notifier.GameStartedAsync(
                 game.JoinCode, game.Questions.Count, (int)_options.CountdownDelay.TotalMilliseconds);
-
             // Runs synchronously up to its first await, so the countdown timer already
             // exists when StartAsync returns. Everything else continues in the background.
             _ = RunGameAsync(game);
@@ -302,6 +302,7 @@ namespace QuattroLingo.Services
                     : 0;
 
                 game.Answers[playerId] = new LiveAnswer(option.Id, now, points);
+                GameMetrics.GameAnswers.Add(1);
                 TrySignalAllAnswered(game);
 
                 cardId = question.CardId;
@@ -444,6 +445,7 @@ namespace QuattroLingo.Services
                 _logger.LogError(ex, "Could not save the results of game {JoinCode}.", game.JoinCode);
             }
 
+            GameMetrics.GamesCompleted.Add(1);
             await _notifier.GameFinishedAsync(game.JoinCode, board);
         }
 

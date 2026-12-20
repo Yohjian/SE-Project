@@ -1,12 +1,22 @@
+
 groups:
   - name: quattrolingo-alerts
     rules:
       - alert: HighErrorRate
         expr: |
-          sum(rate(http_server_request_duration_seconds_count{service_name="quattrolingo-api",http_response_status_code=~"5.."}[1m]))
-          /
-          sum(rate(http_server_request_duration_seconds_count{service_name="quattrolingo-api"}[1m]))
-          > 0.05
+          (
+            (
+              sum(rate(http_server_request_duration_seconds_count{service_name="quattrolingo-api",http_response_status_code=~"5.."}[1m]))
+              or vector(0)
+            )
+            /
+            sum(rate(http_server_request_duration_seconds_count{service_name="quattrolingo-api"}[1m]))
+            > 0.05
+          )
+          and
+          (
+            sum(rate(http_server_request_duration_seconds_count{service_name="quattrolingo-api"}[1m])) > 0
+          )
         for: 30s
         labels:
           severity: critical
@@ -28,3 +38,62 @@ groups:
         annotations:
           summary: "High HTTP request latency"
           description: "The 95th percentile of request duration exceeds 1 second."
+
+      - alert: BackendUnavailable
+        expr: |
+          probe_success{job="quattrolingo-health",check="liveness"} == 0
+        for: 30s
+        labels:
+          severity: critical
+        annotations:
+          summary: "Backend unavailable"
+          description: "The backend liveness check is failing."
+
+      - alert: BackendNotReady
+        expr: |
+          (probe_success{job="quattrolingo-health",check="readiness"} == 0)
+          and on(job)
+          (probe_success{job="quattrolingo-health",check="liveness"} == 1)
+        for: 30s
+        labels:
+          severity: critical
+        annotations:
+          summary: "Backend not ready"
+          description: "The backend is alive but its readiness check is failing."
+
+      - alert: HealthMonitoringUnavailable
+        expr: |
+          up{job="quattrolingo-health"} == 0
+        for: 30s
+        labels:
+          severity: warning
+        annotations:
+          summary: "Health monitoring unavailable"
+          description: "Prometheus cannot retrieve health probe metrics."
+
+      - alert: HighCpuUsage
+        expr: |
+          100 * sum(
+            rate(dotnet_process_cpu_time_seconds_total{service_name="quattrolingo-api"}[1m])
+          ) > 80
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "High backend CPU consumption"
+          description: "Backend CPU consumption exceeds 80% of one logical CPU for more than 2 minutes."
+
+      - alert: HighDatabaseLatency
+        expr: |
+          histogram_quantile(
+            0.95,
+            sum by (le) (
+              rate(db_client_operation_duration_seconds_bucket{service_name="quattrolingo-api"}[1m])
+            )
+          ) > 0.5
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: "High database latency"
+          description: "The 95th percentile of database operation duration exceeds 500 milliseconds."
